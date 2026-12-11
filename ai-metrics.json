@@ -1,23 +1,35 @@
 {
   "projectId": "adhan-ce",
-  "lastUpdated": "2026-12-06",
+  "lastUpdated": "2026-12-10",
   "aiContribution": 95,
   "agents": [
     {
+      "name": "Antigravity",
+      "provider": "Google DeepMind",
+      "period": "Sep – Nov 2026",
+      "models": [
+        "Gemini 3.8 Flash",
+        "Claude Sonnet 4.6"
+      ],
+      "tokens": 423982891,
+      "role": "Cross-browser v2.1.4 release, privacy guards & UX fixes"
+    },
+    {
       "name": "Claude Code",
       "provider": "Anthropic",
-      "period": "May – Jul 2026",
+      "period": "May – Oct 2026",
       "models": [
         "Claude Opus 4.8",
         "Claude Opus 4.7",
-        "Claude Fable 5"
+        "Claude Fable 5",
+        "Claude Opus 5.5"
       ],
-      "tokens": 103522508,
+      "tokens": 274907762,
       "role": "End-to-end build — service worker, content scripts, geocoding, tests & store assets"
     }
   ],
-  "totalTokens": 103522508,
-  "totalCommits": 160,
+  "totalTokens": 698890653,
+  "totalCommits": 161,
   "linesOfCode": 22768,
   "devCycleDays": 1,
   "manualEstimateDays": 14,
@@ -26,5 +38,8 @@
   "beforeAI": "Manual prayer tracking; media kept playing during Adhan",
   "afterAI": "One-click extension pauses every tab at prayer time",
   "tests": 578,
-  "testSuites": 21
+  "testSuites": 21,
+  "tokensLastUpdated": "2026-12-10",
+  "mergedPRs": 65,
+  "totalPRs": 68
 }
