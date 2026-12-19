@@ -997,7 +997,7 @@ describe('Islamic midnight row', () => {
     state.schedule.midnight = { time: '12:21 AM', ts: BASE + 11 * 3600e3 };
     await load({ state });
     const rows = [...$('list').querySelectorAll('.row')];
-    expect(rows).toHaveLength(7); // five prayers, Sunrise, Midnight
+    expect(rows).toHaveLength(7); // five prayers, Sunrise, Islamic midnight
     const mid = $('list').querySelector('.row.midnight');
     expect(rows.indexOf(mid)).toBe(rows.indexOf($('list').querySelector('.row.p-isha')) + 1);
     expect(mid.querySelector('.pname').textContent).toBe(EN.midnight);
@@ -1009,6 +1009,35 @@ describe('Islamic midnight row', () => {
   it('is absent from a day stored without it', async () => {
     await load();
     expect($('list').querySelector('.row.midnight')).toBeNull();
+  });
+
+  it('is hidden while its switch in Settings is off', async () => {
+    const state = defaultState();
+    state.schedule.midnight = { time: '12:21 AM', ts: BASE + 11 * 3600e3 };
+    state.settings.showMidnight = false;
+    await load({ state });
+    expect($('showMidnight').checked).toBe(false);
+    expect($('list').querySelector('.row.midnight')).toBeNull();
+    expect($('list').querySelectorAll('.row')).toHaveLength(6);
+  });
+
+  it('its switch (on by default) hides and shows the row at once, and is saved', async () => {
+    const state = defaultState();
+    state.schedule.midnight = { time: '12:21 AM', ts: BASE + 11 * 3600e3 };
+    await load({ state });
+    expect($('showMidnight').checked).toBe(true); // no stored value: shown
+    expect($('midnightTile').classList.contains('on')).toBe(true);
+    expect($('midnightTag').textContent).toBe('ON');
+
+    $('midnightTile').querySelector('[data-val="hide"]').click();
+    await settle();
+    expect($('list').querySelector('.row.midnight')).toBeNull();
+    expect([...chrome.__.sent].reverse().find((m) => m.type === 'SAVE_SETTINGS').settings).toMatchObject({ showMidnight: false });
+
+    $('midnightTile').querySelector('[data-val="show"]').click();
+    await settle();
+    expect($('list').querySelector('.row.midnight .ptime').textContent).toBe('12:21 AM');
+    expect([...chrome.__.sent].reverse().find((m) => m.type === 'SAVE_SETTINGS').settings).toMatchObject({ showMidnight: true });
   });
 });
 

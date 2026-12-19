@@ -136,6 +136,7 @@ const TOGGLE_CONFIG = [
   { cb: 'strictFocus', tile: 'strictFocusTile', onVal: 'strict', offVal: 'casual', tagOnKey: 'tag_strict_focus', tagOffKey: 'tag_can_resume', tagOnDef: 'Strict Focus', tagOffDef: 'Can Resume' },
   { cb: 'adhanChime', tile: 'chimeTile', onVal: 'on', offVal: 'off', tagOnKey: 'tag_on', tagOffKey: 'tag_off', tagOnDef: 'ON', tagOffDef: 'OFF' },
   { cb: 'badgeCountdown', tile: 'badgeTile', onVal: 'on', offVal: 'off', tagOnKey: 'tag_on', tagOffKey: 'tag_off', tagOnDef: 'ON', tagOffDef: 'OFF' },
+  { cb: 'showMidnight', tile: 'midnightTile', onVal: 'show', offVal: 'hide', tagOnKey: 'tag_on', tagOffKey: 'tag_off', tagOnDef: 'ON', tagOffDef: 'OFF' },
 ];
 const TOGGLE_TILES = TOGGLE_CONFIG.map((c) => [c.cb, c.tile]);
 
@@ -302,7 +303,13 @@ async function autoSaveToggleSettings() {
     badgeManualHours: Math.max(1, Math.min(5, parseInt($('badgeManualHours') ? $('badgeManualHours').value : 2, 10) || 2)),
     autoResumeMinutes: Math.max(0, parseInt($('resumeMin') ? $('resumeMin').value : 5, 10) || 5),
     leadSeconds: Math.max(15, parseInt($('leadSeconds') ? $('leadSeconds').value : 30, 10) || 30),
+    showMidnight: $('showMidnight') ? $('showMidnight').checked : true,
   };
+  // The Islamic midnight row follows its switch at once, not at the next load.
+  if (st && st.settings && st.settings.showMidnight !== settings.showMidnight) {
+    st.settings = { ...st.settings, showMidnight: settings.showMidnight };
+    renderList();
+  }
   await send({ type: 'SAVE_SETTINGS', settings });
   // Flash "✓ Saved" indicator inside badge subpanel if open
   const el = $('badgeSaved');
@@ -563,6 +570,7 @@ function renderAll() {
   $('focusMode').checked = settings.focusMode === true;
   if ($('strictFocus')) $('strictFocus').checked = settings.strictFocus === true;
   if ($('adhanChime')) $('adhanChime').checked = settings.adhanChime !== false;
+  if ($('showMidnight')) $('showMidnight').checked = settings.showMidnight !== false;
   $('method').value = String(settings.method != null ? settings.method : 2);
   $('school').value = String(settings.school != null ? settings.school : 0);
   $('hijriOffset').value = String(settings.hijriOffset || 0);
@@ -717,7 +725,7 @@ function renderList() {
       pt.appendChild(em);
     }
     row.appendChild(pt);
-    // Prayed check-off (Sunrise and Midnight get an empty spacer to keep the columns aligned).
+    // Prayed check-off (Sunrise and Islamic midnight get an empty spacer to keep the columns aligned).
     const pcheck = document.createElement('span');
     pcheck.className = 'pcheck';
     if (prayer) {
@@ -744,9 +752,11 @@ function renderList() {
     if (p.name === 'Fajr' && sched.sunrise) {
       makeRow('sunrise', ico(ICO_SUN), t('sunrise'), sched.sunrise.time, {});
     }
-    // Islamic midnight, halfway between sunset and Fajr: where Isha's time ends for
-    // Ibn Baz, as Sunrise ends Fajr's. Shown only (a day stored by an earlier version has none).
-    if (p.name === 'Isha' && sched.midnight) {
+    // Islamic midnight, halfway between sunset and true dawn (islamqa.info #9940).
+    // For information only, and only while its switch in Settings is on: it says
+    // nothing of when Isha's time ends, on which Sunni scholars differ. (A day
+    // stored by an earlier version has none.)
+    if (p.name === 'Isha' && sched.midnight && st.settings.showMidnight !== false) {
       makeRow('midnight', ico(ICO_MOON), t('midnight'), sched.midnight.time, { hint: t('midnight_hint') });
     }
   });
@@ -987,6 +997,7 @@ $('save').addEventListener('click', async () => {
     focusMode: $('focusMode').checked,
     strictFocus: $('strictFocus') ? $('strictFocus').checked : false,
     adhanChime: $('adhanChime') ? $('adhanChime').checked : true,
+    showMidnight: $('showMidnight') ? $('showMidnight').checked : true,
     country: place.country || '', // Open-Meteo has none for some places (Hebron, Gaza): never a made-up one
     state: place.state || '',
     city: place.city,

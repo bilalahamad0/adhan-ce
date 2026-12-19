@@ -39,6 +39,7 @@ const DEFAULTS = {
   showHijri: true,
   hijriOffset: 0,
   adjustMinutes: { Fajr: 0, Dhuhr: 0, Asr: 0, Maghrib: 0, Isha: 0 },
+  showMidnight: true,
 };
 
 // Serve real /locales catalogs to fetch() so the i18n round-trips are faithful.
