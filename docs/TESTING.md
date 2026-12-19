@@ -47,6 +47,7 @@ Load unpacked from `chrome://extensions` (Developer mode) and verify:
 - [ ] Save is blocked unless a real geocoded place is selected (free-typed text is rejected).
 - [ ] Countdown in the popup ticks down each second.
 - [ ] A **Midnight** row follows Isha (greyed, moon icon, no checkbox; hover explains it). Its time matches the `Midnight` that Aladhan's API answers with `midnightMode=1` (sunset→Fajr), not its default (sunset→sunrise); nothing pauses or notifies at it.
+- [ ] Settings → **Isha reminder** → *15 min before midnight* → Save: a notification comes 15 minutes before the Midnight row's time ("Islamic midnight in 15m") unless Isha is checked off; **Mark Isha as prayed** ticks Isha in the list and the toast goes. Ticking Isha first means no notification; it comes once a night.
 - [ ] Settings → **Adjust prayer times**: **All prayers** to +5 sets all five boxes (and shows "—" once one is changed on its own); set Dhuhr to +2 and Save — the list shows Dhuhr 2 minutes later with a `+2` mark, and the countdown/auto-pause follow it; set it back to 0 and the mark goes.
 - [ ] Pick **Casablanca, Morocco**: the popup clock reads GMT+0 (the real time in Morocco, not an hour ahead), the times match aladhan.com, and the next prayer fires at its listed time.
 

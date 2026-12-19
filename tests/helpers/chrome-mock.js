@@ -48,6 +48,7 @@ export function makeChrome(opts = {}) {
     store,
     alarms: new Map(), // name -> options
     notifications: [], // {id, options}
+    clearedNotifications: [], // ids passed to notifications.clear
     broadcasts: [], // messages sent via tabs.sendMessage
     injected: [], // tabIds we ran executeScript on
     badge: { text: '', color: null, textColor: null },
@@ -169,6 +170,10 @@ export function makeChrome(opts = {}) {
         }
         harness.notifications.push({ id, options });
         return id;
+      },
+      clear: async (id) => {
+        harness.clearedNotifications.push(id);
+        return true;
       },
       // Gecko leaves the API members it marks unsupported out of the namespace
       // (no key at all), update() among them; background.js keys button support

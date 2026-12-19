@@ -4,7 +4,7 @@
 // selected location's time (see clockParts), an Appearance control (System /
 // Light / Dark), a prayer-log Tracker (check-offs + streaks + a month heatmap),
 // and on-device Hijri dates. Pure helpers live in ./lib.
-import { formatCountdown, ymd, PRAYER_ORDER, locationClock, prayerAdjustments, ADJUST_LIMIT_MIN } from './lib/schedule.js';
+import { formatCountdown, ymd, PRAYER_ORDER, locationClock, prayerAdjustments, ishaReminderMinutes, ADJUST_LIMIT_MIN } from './lib/schedule.js';
 import { dayCount, totalLogged, completeStreak, daysInMonth, firstWeekday, addMonths, monthKey } from './lib/tracker.js';
 import { emptyUsage, recent, activeDays } from './lib/usage.js';
 import { searchPlaces, placeToSave, detectLocationByIp } from './lib/geocode.js';
@@ -566,6 +566,7 @@ function renderAll() {
   $('method').value = String(settings.method != null ? settings.method : 2);
   $('school').value = String(settings.school != null ? settings.school : 0);
   $('hijriOffset').value = String(settings.hijriOffset || 0);
+  $('ishaReminderMinutes').value = String(ishaReminderMinutes(settings.ishaReminderMinutes));
   const adjust = prayerAdjustments(settings.adjustMinutes);
   for (const name of PRAYER_ORDER) if ($('adjust-' + name)) $('adjust-' + name).value = String(adjust[name]);
   syncAdjustAll();
@@ -998,6 +999,7 @@ $('save').addEventListener('click', async () => {
     method: Number.isFinite(method) ? method : 2,
     school: parseInt($('school').value, 10) === 1 ? 1 : 0,
     hijriOffset: parseInt($('hijriOffset').value, 10) || 0,
+    ishaReminderMinutes: ishaReminderMinutes(parseInt($('ishaReminderMinutes').value, 10)),
     adjustMinutes: Object.fromEntries(PRAYER_ORDER.map((name) => [name, parseInt($('adjust-' + name).value, 10) || 0])),
     badgeCountdown: $('badgeCountdown').checked,
     badgeMode: $('badgeMode') ? $('badgeMode').value : 'auto',

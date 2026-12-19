@@ -137,6 +137,10 @@ describe('Settings Schema & PII Enforcement', () => {
     expect(sanitized.badgeMode).toBe('auto');
     expect(sanitized.theme).toBe('system');
 
+    expect(sanitizeSettings({ ishaReminderMinutes: 30 }).ishaReminderMinutes).toBe(30);
+    expect(sanitizeSettings({ ishaReminderMinutes: 45 }).ishaReminderMinutes).toBe(0); // not offered: off
+    expect(sanitizeSettings({ ishaReminderMinutes: '<img>' }).ishaReminderMinutes).toBe(0);
+
     const withLang = sanitizeSettings({ lang: 'ar' });
     expect(withLang.lang).toBe('ar');
     const withBadLang = sanitizeSettings({ lang: 'not-a-lang-code' });
