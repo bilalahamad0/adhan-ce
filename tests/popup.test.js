@@ -333,20 +333,6 @@ describe('saving settings', () => {
     expect(saved.settings).toMatchObject({ method: 3, school: 1 });
   });
 
-  it('shows the Isha reminder as saved (off by default) and saves the chosen lead', async () => {
-    await load();
-    expect($('ishaReminderMinutes').value).toBe('0'); // no stored value: off
-    $('ishaReminderMinutes').value = '30';
-    $('save').click();
-    await settle();
-    expect(chrome.__.sent.find((m) => m.type === 'SAVE_SETTINGS').settings).toMatchObject({ ishaReminderMinutes: 30 });
-
-    const state = defaultState();
-    state.settings.ishaReminderMinutes = 60;
-    await load({ state });
-    expect($('ishaReminderMinutes').value).toBe('60');
-  });
-
   it('always shows the Hijri date in the Tracker and saves the offset', async () => {
     await load();
     // Hijri date is now always on — no toggle to check.

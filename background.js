@@ -3,7 +3,7 @@
 // pause at prayer time, and arms auto-resume. The per-second T-15 countdown and
 // the actual pausing/resuming of <video>/<audio> happen in content.js.
 
-import { ymd, ymdInTz, DAY_MS, zonedToEpoch, computeNext, buildPrayers, isStaleFire, isPrematureFire, parseTimeToday, hhmmTo12h, PRAYER_ORDER, formatBadgeCountdown, formatCountdown, formatTooltipCountdown, PRAYER_BADGE_COLORS, PRAYER_BADGE_TEXT_COLORS, isRevalidationDue, revalidationAlarmAt, parseAladhanTime, parseAladhanIso, epochAtOffset, locationYmd, locationTime12h, isNewDay, dayBeforeMark, prayerAdjustments, shiftHm, keepCrossingPrayers, sameTimings, revalidationCrossesNow, revalidationRetryAt, ishaNight, ishaReminderAt, ishaReminderMinutes, REVALIDATE_MIN_GAP_MS, REVALIDATE_AT_MS, REVALIDATE_WINDOW_END_MS } from './lib/schedule.js';
+import { ymd, ymdInTz, DAY_MS, zonedToEpoch, computeNext, buildPrayers, isStaleFire, isPrematureFire, parseTimeToday, hhmmTo12h, PRAYER_ORDER, formatBadgeCountdown, formatCountdown, formatTooltipCountdown, PRAYER_BADGE_COLORS, PRAYER_BADGE_TEXT_COLORS, isRevalidationDue, revalidationAlarmAt, parseAladhanTime, parseAladhanIso, epochAtOffset, locationYmd, locationTime12h, isNewDay, dayBeforeMark, prayerAdjustments, shiftHm, keepCrossingPrayers, sameTimings, revalidationCrossesNow, revalidationRetryAt, REVALIDATE_MIN_GAP_MS, REVALIDATE_AT_MS, REVALIDATE_WINDOW_END_MS } from './lib/schedule.js';
 import { getCatalog, interpolate, isRTLLang, resolveLang } from './lib/i18n.js';
 import { emptyUsage, bump, prune } from './lib/usage.js';
 import { DEV } from './lib/buildinfo.js';
@@ -64,7 +64,6 @@ const DEFAULT_SETTINGS = {
   showHijri: true, // show the Hijri (Islamic) date in the popup header
   hijriOffset: 0, // ±days moon-sighting correction applied to the displayed Hijri date
   adjustMinutes: { Fajr: 0, Dhuhr: 0, Asr: 0, Maghrib: 0, Isha: 0 }, // ±5 min per prayer, to match a local mosque (see prayerAdjustments)
-  ishaReminderMinutes: 0, // remind this long before Islamic midnight while Isha is unmarked; 0 = off (see ishaReminderAt)
 };
 
 const ALARM_PRAYER = 'adhan-prayer-fire';
@@ -76,10 +75,6 @@ const ALARM_BADGE = 'adhan-badge-tick';
 // prayer), re-armed by armAlarms(), and a one-shot retry after a failed attempt.
 const ALARM_REVALIDATE = 'adhan-revalidate';
 const ALARM_REVALIDATE_RETRY = 'adhan-revalidate-retry';
-// The Isha reminder before Islamic midnight (see ishaReminderAt), and its
-// notification's id prefix (+ the day whose Isha it is about).
-const ALARM_ISHA_REMINDER = 'adhan-isha-reminder';
-const ISHA_NOTIF = 'isha-reminder-';
 
 // ---------- storage helpers ----------
 async function getSettings() {
@@ -515,7 +510,7 @@ async function refreshNext({ background = false, retry = false } = {}) {
 
 // ---------- alarms ----------
 async function armAlarms() {
-  const { settings, nextPrayer, schedule, prayerLog } = await getState();
+  const { settings, nextPrayer, schedule } = await getState();
   await chrome.alarms.clear(ALARM_PRAYER);
   if (settings.enabled && nextPrayer) {
     chrome.alarms.create(ALARM_PRAYER, { when: Math.max(Date.now() + 500, nextPrayer.ts) });
@@ -536,82 +531,9 @@ async function armAlarms() {
       periodInMinutes: 1,
     });
   }
-  await armIshaReminder({ settings, schedule, prayerLog });
   // Self-healing heartbeat: recompute / refetch and re-arm periodically.
   chrome.alarms.create(ALARM_TICK, { periodInMinutes: 15 });
   await updateBadge();
-}
-
-// ---------- Isha reminder ----------
-const ishaPrayed = (prayerLog, date) => !!(prayerLog && prayerLog[date] && prayerLog[date].Isha);
-
-// The night the reminder is for (see ishaNight), passing over a night that needs
-// none: its reminder was shown (`ishaReminded`), or its Isha is checked off.
-async function pendingIshaNight({ schedule, prayerLog }, now) {
-  const { ishaNight: kept, ishaReminded } = await chrome.storage.local.get(['ishaNight', 'ishaReminded']);
-  const night = ishaNight(schedule, kept, now, (n) => n.date === ishaReminded || ishaPrayed(prayerLog, n.date));
-  return { night, kept };
-}
-
-// Arms the Isha reminder (see ishaReminderAt) for the pending night. The stored
-// day's own night is kept as `ishaNight` (unless the night before it is still
-// pending), so the location's 00:00, which rolls the schedule over to the next
-// day, doesn't drop a midnight still ahead. TOGGLE_PRAYER re-arms when Isha is
-// checked off or on. A reminder due already (the setting was just turned on, or
-// the browser started late) comes at once.
-async function armIshaReminder(state) {
-  const { settings, schedule } = state;
-  await chrome.alarms.clear(ALARM_ISHA_REMINDER);
-  const minutes = ishaReminderMinutes(settings.ishaReminderMinutes);
-  if (!settings.enabled || !minutes) return;
-  const now = Date.now();
-  const { night, kept } = await pendingIshaNight(state, now);
-  const own = ishaNight(schedule, null, now);
-  if (own && (!night || night.date === own.date) && JSON.stringify(own) !== JSON.stringify(kept)) await chrome.storage.local.set({ ishaNight: own });
-  const at = ishaReminderAt(night, minutes);
-  if (at !== null) chrome.alarms.create(ALARM_ISHA_REMINDER, { when: Math.max(now + 500, at) });
-}
-
-// The reminder's alarm: a notification for the pending night once its moment has
-// come, before its midnight. Everything is read again from storage, so a late,
-// early or repeated fire does no harm.
-async function handleIshaReminder() {
-  const state = await getState();
-  const { settings } = state;
-  const now = Date.now();
-  const { night } = await pendingIshaNight(state, now);
-  const at = ishaReminderAt(night, ishaReminderMinutes(settings.ishaReminderMinutes));
-  if (settings.enabled && at !== null && !isPrematureFire(at, now)) {
-    await chrome.storage.local.set({ ishaReminded: night.date });
-    try {
-      const code = await uiLang();
-      const M = await getCatalog(code);
-      const left = formatTooltipCountdown(night.ts - now, { h: M.countdown_h, m: M.countdown_m, lt1m: M.countdown_lt1m });
-      const base = {
-        type: 'basic',
-        iconUrl: 'icons/icon128.png',
-        title: interpolate(M.isha_notif_title, { left }),
-        message: interpolate(M.isha_notif_body, { time: isRTLLang(code) ? `\u2066${night.time}\u2069` : night.time }),
-      };
-      // As the Adhan's: Chrome's button, else (Firefox) a plain toast.
-      try {
-        await chrome.notifications.create(ISHA_NOTIF + night.date, { ...base, buttons: [{ title: M.btn_mark_isha }] });
-      } catch (_) {
-        await chrome.notifications.create(ISHA_NOTIF + night.date, base);
-      }
-    } catch (_) {}
-  }
-  await armIshaReminder(state);
-}
-
-// "Mark Isha prayed" on the reminder: checks the night's Isha off in the log (its
-// time has come: the reminder is never before it) and takes the reminder away.
-async function markIshaPrayed(date) {
-  const { prayerLog } = await chrome.storage.local.get('prayerLog');
-  const log = prayerLog || {};
-  log[date] = { ...(log[date] || {}), Isha: true };
-  await chrome.storage.local.set({ prayerLog: log });
-  await chrome.notifications.clear(ISHA_NOTIF + date).catch(() => {});
 }
 
 // ---------- broadcast to tabs ----------
@@ -995,7 +917,6 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM_PRAYER) handlePrayerFire();
   else if (alarm.name === ALARM_RESUME) handleAutoResume();
   else if (alarm.name === ALARM_BADGE) updateBadge();
-  else if (alarm.name === ALARM_ISHA_REMINDER) handleIshaReminder();
   else if (alarm.name === ALARM_TICK || alarm.name === ALARM_REVALIDATE || alarm.name === ALARM_REVALIDATE_RETRY) {
     (async () => {
       try {
@@ -1021,10 +942,8 @@ chrome.notifications.onClicked.addListener(() => {
 // listener. `in` rather than a read: addons-linter flags any read of
 // notifications.update as an API Firefox lacks.
 if ('update' in chrome.notifications) {
-  chrome.notifications.onButtonClicked.addListener((id, btnIdx) => {
-    if (String(id).startsWith(ISHA_NOTIF)) {
-      if (btnIdx === 0) markIshaPrayed(String(id).slice(ISHA_NOTIF.length));
-    } else if (btnIdx === 0) enableFocus();
+  chrome.notifications.onButtonClicked.addListener((_id, btnIdx) => {
+    if (btnIdx === 0) enableFocus();
     else if (btnIdx === 1) resumeNow();
   });
 }
@@ -1229,11 +1148,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (Object.keys(day).length) log[msg.date] = day;
         else delete log[msg.date];
         await chrome.storage.local.set({ prayerLog: log });
-        if (msg.prayer === 'Isha') {
-          // Marked: the night's reminder is no longer wanted; unmarked: it is again.
-          if (day.Isha) await chrome.notifications.clear(ISHA_NOTIF + msg.date).catch(() => {});
-          await armIshaReminder(await getState());
-        }
         sendResponse({ ok: true, prayerLog: log });
         break;
       }

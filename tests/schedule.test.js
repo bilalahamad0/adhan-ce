@@ -35,9 +35,6 @@ import {
   revalidationRetryAt,
   REVALIDATE_RETRY_AT_MS,
   REVALIDATE_MIN_GAP_MS,
-  ishaReminderMinutes,
-  ishaNight,
-  ishaReminderAt,
 } from '../lib/schedule.js';
 
 const ALL = { Fajr: '04:27 AM', Dhuhr: '01:05 PM', Asr: '04:56 PM', Maghrib: '08:17 PM', Isha: '09:43 PM' };
@@ -675,82 +672,5 @@ describe('keepCrossingPrayers (a same-day re-fetch, e.g. a saved adjustment)', (
     const older = { ...stored, prayers: stored.prayers.map(({ offsetMin, ...p }) => p) };
     expect(keepCrossingPrayers(older, plus3, at('12:18'))).toBe(plus3);
     expect(keepCrossingPrayers(null, plus3, at('12:18'))).toBe(plus3);
-  });
-});
-
-describe('Isha reminder', () => {
-  const MIN = 60e3;
-  // Istanbul (+03): Isha 19:12, Islamic midnight 00:11 the next morning.
-  const at = (hm, day = '2026-12-19') => Date.parse(`${day}T${hm}:00+03:00`);
-  const day = (date, ishaHm, midHm, midDay, tz = 'Europe/Istanbul') => ({
-    date,
-    tz,
-    prayers: [{ name: 'Fajr', time: '06:45 AM', ts: at('06:45', date) }, { name: 'Isha', time: hhmmTo12h(ishaHm), ts: at(ishaHm, date) }],
-    midnight: midHm ? { time: hhmmTo12h(midHm), ts: at(midHm, midDay), offsetMin: 180 } : null,
-  });
-  const D19 = day('2026-12-19', '19:12', '00:11', '2026-12-20');
-  const D20 = day('2026-12-20', '19:13', '00:12', '2026-12-21');
-  const NIGHT19 = { date: '2026-12-19', tz: 'Europe/Istanbul', time: '12:11 AM', ts: at('00:11', '2026-12-20'), ishaTs: at('19:12') };
-
-  it('ishaReminderMinutes keeps only the offered choices (else off)', () => {
-    expect([0, 15, 30, 60, '30'].map(ishaReminderMinutes)).toEqual([0, 15, 30, 60, 30]);
-    expect([5, -15, 120, 'x', null, undefined, NaN].map(ishaReminderMinutes)).toEqual([0, 0, 0, 0, 0, 0, 0]);
-  });
-
-  describe('ishaNight', () => {
-    it("is the stored day's own night while its midnight is ahead", () => {
-      expect(ishaNight(D19, null, at('12:00'))).toEqual(NIGHT19);
-      expect(ishaNight(D19, null, at('00:10', '2026-12-20'))).toEqual(NIGHT19);
-      expect(ishaNight(D19, null, at('00:11', '2026-12-20'))).toBeNull(); // over
-    });
-
-    it('is none for a day without Midnight, or no day', () => {
-      expect(ishaNight(day('2026-12-19', '19:12', null), null, at('12:00'))).toBeNull();
-      expect(ishaNight(null, NIGHT19, at('12:00'))).toBeNull();
-    });
-
-    it("keeps the night before after 00:00 has rolled the schedule over, until its midnight", () => {
-      expect(ishaNight(D20, NIGHT19, at('00:05', '2026-12-20'))).toEqual(NIGHT19);
-      expect(ishaNight(D20, NIGHT19, at('00:11', '2026-12-20'))).toMatchObject({ date: '2026-12-20', ts: at('00:12', '2026-12-21') });
-    });
-
-    it('passes over a night `done` rules out, for the next one', () => {
-      const now = at('00:05', '2026-12-20');
-      const reminded = (n) => n.date === '2026-12-19';
-      expect(ishaNight(D20, NIGHT19, now, reminded)).toMatchObject({ date: '2026-12-20' });
-      expect(ishaNight(D19, null, at('12:00'), reminded)).toBeNull();
-    });
-
-    it("never takes a kept night from another zone, or from the stored day or a later one", () => {
-      const now = at('00:05', '2026-12-20');
-      expect(ishaNight(D20, { ...NIGHT19, tz: 'Europe/London' }, now).date).toBe('2026-12-20');
-      // The same day: its own (just re-fetched) night wins, not the copy kept.
-      expect(ishaNight(D19, { ...NIGHT19, ts: NIGHT19.ts + 5 * MIN }, at('12:00'))).toEqual(NIGHT19);
-      expect(ishaNight(D19, { ...NIGHT19, date: '2026-12-20', ts: at('23:00') }, at('12:00'))).toEqual(NIGHT19);
-    });
-  });
-
-  describe('ishaReminderAt', () => {
-    it('is the chosen minutes before midnight', () => {
-      expect(ishaReminderAt(NIGHT19, 15)).toBe(at('23:56'));
-      expect(ishaReminderAt(NIGHT19, 60)).toBe(at('23:11'));
-    });
-
-    it('is none when off or without a night', () => {
-      expect(ishaReminderAt(NIGHT19, 0)).toBeNull();
-      expect(ishaReminderAt(null, 15)).toBeNull();
-    });
-
-    it("is never before Isha: on a short night, halfway between Isha and midnight", () => {
-      // London, 21 June (MWL): Isha 23:27, midnight 23:56 (+01).
-      const london = { date: '2026-06-21', tz: 'Europe/London', time: '11:56 PM', ts: Date.parse('2026-06-21T23:56:00+01:00'), ishaTs: Date.parse('2026-06-21T23:27:00+01:00') };
-      expect(ishaReminderAt(london, 15)).toBe(Date.parse('2026-06-21T23:41:00+01:00'));
-      expect(ishaReminderAt(london, 60)).toBe(Date.parse('2026-06-21T23:41:30+01:00'));
-    });
-
-    it('is none when Isha is not before midnight; without an Isha time, just the minutes', () => {
-      expect(ishaReminderAt({ ...NIGHT19, ishaTs: NIGHT19.ts }, 15)).toBeNull();
-      expect(ishaReminderAt({ ...NIGHT19, ishaTs: null }, 60)).toBe(at('23:11'));
-    });
   });
 });
