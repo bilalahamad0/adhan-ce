@@ -992,6 +992,63 @@ describe('dev-only affordances', () => {
   });
 });
 
+describe('Islamic midnight row', () => {
+  it('follows Isha, explains itself, and has no checkbox, once turned on', async () => {
+    const state = defaultState();
+    state.schedule.midnight = { time: '12:21 AM', ts: BASE + 11 * 3600e3 };
+    state.settings.showMidnight = true;
+    await load({ state });
+    const rows = [...$('list').querySelectorAll('.row')];
+    expect(rows).toHaveLength(7); // five prayers, Sunrise, Islamic midnight
+    const mid = $('list').querySelector('.row.midnight');
+    expect(rows.indexOf(mid)).toBe(rows.indexOf($('list').querySelector('.row.p-isha')) + 1);
+    expect(mid.querySelector('.pname').textContent).toBe(EN.midnight);
+    expect(mid.querySelector('.ptime').textContent).toBe('12:21 AM');
+    expect(mid.title).toBe(EN.midnight_hint);
+    expect(mid.querySelector('.pcheck').children).toHaveLength(0); // a spacer, like Sunrise's
+  });
+
+  it('is absent from a day stored without it', async () => {
+    const state = defaultState();
+    state.settings.showMidnight = true;
+    await load({ state });
+    expect($('list').querySelector('.row.midnight')).toBeNull();
+  });
+
+  it('is hidden while its switch in Settings is off, and off when never set', async () => {
+    for (const showMidnight of [false, undefined]) {
+      const state = defaultState();
+      state.schedule.midnight = { time: '12:21 AM', ts: BASE + 11 * 3600e3 };
+      state.settings.showMidnight = showMidnight;
+      await load({ state });
+      expect($('showMidnight').checked).toBe(false);
+      expect($('list').querySelector('.row.midnight')).toBeNull();
+      expect($('list').querySelectorAll('.row')).toHaveLength(6);
+    }
+  });
+
+  it('its switch (off by default) shows and hides the row at once, and is saved', async () => {
+    const state = defaultState();
+    state.schedule.midnight = { time: '12:21 AM', ts: BASE + 11 * 3600e3 };
+    await load({ state });
+    expect($('showMidnight').checked).toBe(false); // no stored value: hidden
+    expect($('midnightTile').classList.contains('on')).toBe(false);
+    expect($('midnightTag').textContent).toBe('OFF');
+    expect($('list').querySelector('.row.midnight')).toBeNull();
+
+    $('midnightTile').querySelector('[data-val="show"]').click();
+    await settle();
+    expect($('list').querySelector('.row.midnight .ptime').textContent).toBe('12:21 AM');
+    expect($('midnightTag').textContent).toBe('ON');
+    expect([...chrome.__.sent].reverse().find((m) => m.type === 'SAVE_SETTINGS').settings).toMatchObject({ showMidnight: true });
+
+    $('midnightTile').querySelector('[data-val="hide"]').click();
+    await settle();
+    expect($('list').querySelector('.row.midnight')).toBeNull();
+    expect([...chrome.__.sent].reverse().find((m) => m.type === 'SAVE_SETTINGS').settings).toMatchObject({ showMidnight: false });
+  });
+});
+
 describe('prayer tracking', () => {
   it('puts a prayed-checkbox on each prayer row (sunrise gets a spacer) reflecting the log', async () => {
     const state = defaultState();

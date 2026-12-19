@@ -64,6 +64,7 @@ const DEFAULT_SETTINGS = {
   showHijri: true, // show the Hijri (Islamic) date in the popup header
   hijriOffset: 0, // ±days moon-sighting correction applied to the displayed Hijri date
   adjustMinutes: { Fajr: 0, Dhuhr: 0, Asr: 0, Maghrib: 0, Isha: 0 }, // ±5 min per prayer, to match a local mosque (see prayerAdjustments)
+  showMidnight: false, // show the Islamic midnight row after Isha (display only); off until turned on
 };
 
 const ALARM_PRAYER = 'adhan-prayer-fire';
@@ -168,7 +169,7 @@ function dayAfter(day) {
 }
 
 // Fetch + parse one day's timings for `settings` into the stored schedule shape
-// ({date, prayers, sunrise, tz, fetchedAt}) without writing anything, so callers
+// ({date, prayers, sunrise, midnight, tz, fetchedAt}) without writing anything, so callers
 // can check the answer is still wanted before committing it. Throws unless each of
 // the five prayers (and Sunrise, when present) is an iso8601 time carrying its UTC
 // offset (see parseAladhanIso) or — all of them, from an answer without offsets —
@@ -188,7 +189,10 @@ function dayAfter(day) {
 // the same times; its day rollover is asked for the same way.
 async function fetchSchedule(settings, { day, tz, timeoutMs, byCoords = false } = {}) {
   const date = day ? ymdToAladhan(day) : ddmmyyyy(new Date());
-  const calc = `method=${settings.method}&school=${settings.school}`;
+  // midnightMode=1: Aladhan's Midnight halfway between sunset and true dawn (Fajr),
+  // as Sunni scholars reckon the middle of the night (islamqa.info #9940, #132950),
+  // not its default sunset→sunrise, 40-50 minutes later. It moves no other time.
+  const calc = `method=${settings.method}&school=${settings.school}&midnightMode=1`;
   const init = { cache: 'no-store' };
   const signal = timeoutMs ? timeoutSignal(timeoutMs) : undefined;
   if (signal) init.signal = signal;
@@ -244,6 +248,12 @@ async function fetchSchedule(settings, { day, tz, timeoutMs, byCoords = false } 
   if (withOffset && withOffset !== names.length) throw new Error('Aladhan: mixed time formats');
   // A Maghrib or Isha whose time of day is before Dhuhr's is past midnight.
   const pastMidnight = (name) => isPastMidnight(name, read[name].hm, read.Dhuhr.hm);
+  // Islamic midnight is shown only, like Sunrise, but never a reason to refuse the
+  // day: one that is unreadable, or not in the same form as the rest, is left out.
+  // It comes after Maghrib, so a time of day before Maghrib's is the next day's
+  // (Istanbul's 00:11) — whatever date Aladhan writes beside it.
+  const midIso = withOffset ? parseAladhanIso(tmg.Midnight) : null;
+  const midHm = withOffset ? midIso && midIso.hm : parseAladhanTime(tmg.Midnight);
   // The user's minute adjustments (see prayerAdjustments), applied to a prayer's
   // time and instant alike — never across midnight, so a time stays on the day
   // Aladhan's is on: an Isha at 23:58 moves to 23:59 at most, one at 00:03 (on the
@@ -272,7 +282,13 @@ async function fetchSchedule(settings, { day, tz, timeoutMs, byCoords = false } 
     // ask for that day's own times (its offsets can differ, e.g. across a DST night).
     const today = day || locationYmd({ tz: zone, prayers, sunrise });
     if (today !== asked) return fetchSchedule(settings, { day: today, tz: zone, timeoutMs, byCoords });
-    return { date: asked, prayers, sunrise, tz: zone, fetchedAt: Date.now() };
+    let midnight = null;
+    if (midIso) {
+      // At Aladhan's own offset for it, so a day later is exactly DAY_MS later.
+      const ts = epochAtOffset(asked, midIso.hm, midIso.offsetMin);
+      midnight = { time: hhmmTo12h(midIso.hm), ts: ts > timed('Maghrib').ts ? ts : ts + DAY_MS, offsetMin: midIso.offsetMin };
+    }
+    return { date: asked, prayers, sunrise, midnight, tz: zone, fetchedAt: Date.now() };
   }
   // An answer without offsets: anchor every prayer's epoch to the location's
   // timezone through this browser's tz data, as before iso8601 was asked for.
@@ -293,7 +309,14 @@ async function fetchSchedule(settings, { day, tz, timeoutMs, byCoords = false } 
     sunrise = { time, ts: parseTimeToday(time, base, zone) };
     if (!Number.isFinite(sunrise.ts)) throw new Error('Aladhan: unreadable Sunrise time');
   }
-  return { date: ymdInTz(zone, base), prayers: prayers.map(tune), sunrise, tz: zone, fetchedAt: Date.now() };
+  let midnight = null;
+  if (midHm) {
+    const time = hhmmTo12h(midHm);
+    const maghrib = prayers.find((p) => p.name === 'Maghrib').ts;
+    const ts = parseTimeToday(time, base, zone);
+    midnight = { time, ts: ts > maghrib ? ts : parseTimeToday(time, nightAfter, zone) };
+  }
+  return { date: ymdInTz(zone, base), prayers: prayers.map(tune), sunrise, midnight, tz: zone, fetchedAt: Date.now() };
 }
 
 // Schedule commits (the check-then-write after a fetch) run one at a time, so a
