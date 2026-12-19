@@ -69,6 +69,7 @@ Load unpacked from `chrome://extensions` (Developer mode) and verify:
 ### Edge cases
 - [ ] Restricted pages (`chrome://`, Web Store, PDF viewer) don't error — media there simply isn't paused.
 - [ ] Day rollover: after the last prayer, "next" becomes tomorrow's Fajr.
+- [ ] An Isha past midnight (Oslo, Muslim World League, in June: 00:12): listed after Maghrib and neither greyed out nor marked "tomorrow" in the evening, not markable until it comes, fires once at 00:12; the next day is fetched after it.
 - [ ] Toggling **Enable Adhan Focus** off stops notifications/pausing.
 
 ### Web Store listing requirements
