@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import { makeChrome } from './helpers/chrome-mock.js';
 import { makeFetch } from './helpers/fetch-mock.js';
 import { simulateStaleTzData } from './helpers/stale-icu.js';
+import { OSLO_STORED_0621 } from './helpers/aladhan-live.js';
 import { tzOffsetMs } from '../lib/schedule.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1451,5 +1452,54 @@ describe('per-prayer minute adjustments (±5)', () => {
     expect($(group.getAttribute('aria-describedby')).textContent).toBe(EN.adjust_times_desc);
     // Each select is named by the prayer its <label> wraps.
     expect($('adjust-Maghrib').closest('label').textContent).toContain(EN.prayer_Maghrib);
+  });
+});
+
+// Oslo on 21 June 2026: Isha at 00:12, after Maghrib at 22:44, stored by the worker
+// on the night after the 21st (see the same fixture in background.test.js).
+describe("an Isha past midnight (Oslo, 21 June 2026)", () => {
+  const oslo = (hm, day = '2026-06-21') => Date.parse(`${day}T${hm}:00+02:00`);
+  const ISHA = oslo('00:12', '2026-06-22');
+  const osloState = () => ({
+    ...defaultState(),
+    settings: { ...defaultState().settings, city: 'Oslo', state: '', country: 'Norway', lat: 59.91, lon: 10.75, method: 3 },
+    schedule: { ...OSLO_STORED_0621, fetchedAt: oslo('10:00') },
+    nextPrayer: { name: 'Isha', time: '12:12 AM', ts: ISHA },
+    prayerLog: { '2026-06-21': { Maghrib: true } },
+  });
+  const row = (name) => document.querySelector(`#list .row.p-${name.toLowerCase()}`);
+
+  it.each([
+    ['after Maghrib', oslo('23:00')],
+    ['past midnight, before it', oslo('00:05', '2026-06-22')],
+  ])('%s, it is the next prayer and still to come: not past, not tomorrow\'s, not yet markable', async (_label, now) => {
+    jest.setSystemTime(now);
+    await load({ state: osloState() });
+    const isha = row('Isha');
+    expect(isha.classList.contains('next')).toBe(true);
+    expect(isha.classList.contains('past')).toBe(false);
+    expect(isha.querySelector('.ptime').textContent).toBe('12:12 AM'); // no "tomorrow"
+    expect(isha.querySelector('.pcheck input').disabled).toBe(true);
+    expect(row('Maghrib').classList.contains('past')).toBe(true);
+    expect(row('Maghrib').querySelector('.pcheck input').disabled).toBe(false);
+    expect($('nextName').textContent).toBe('Isha');
+    // The tracker's day is the 21st, its Isha locked until it comes.
+    document.querySelector('[data-tab="tracker"]').click();
+    const pills = [...$('ddPrayers').querySelectorAll('.dd-p')];
+    expect(pills.map((p) => p.classList.contains('locked'))).toEqual([false, false, false, false, true]);
+    expect(pills[3].classList.contains('on')).toBe(true); // Maghrib, logged on the 21st
+  });
+
+  it('once it has come, its row is past and it can be marked for the 21st', async () => {
+    jest.setSystemTime(ISHA + 60e3);
+    const sent = [];
+    const state = { ...osloState(), nextPrayer: { name: 'Fajr', time: '02:21 AM', ts: oslo('02:21', '2026-06-22') } };
+    await load({ state, send: (m) => (sent.push(m), m.type === 'GET_STATE' ? state : { ok: true, prayerLog: {} }) });
+    expect(row('Isha').classList.contains('past')).toBe(true);
+    const box = row('Isha').querySelector('.pcheck input');
+    expect(box.disabled).toBe(false);
+    box.click();
+    await settle();
+    expect(sent.find((m) => m.type === 'TOGGLE_PRAYER')).toEqual({ type: 'TOGGLE_PRAYER', date: '2026-06-21', prayer: 'Isha' });
   });
 });
