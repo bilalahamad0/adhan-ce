@@ -303,7 +303,7 @@ async function autoSaveToggleSettings() {
     badgeManualHours: Math.max(1, Math.min(5, parseInt($('badgeManualHours') ? $('badgeManualHours').value : 2, 10) || 2)),
     autoResumeMinutes: Math.max(0, parseInt($('resumeMin') ? $('resumeMin').value : 5, 10) || 5),
     leadSeconds: Math.max(15, parseInt($('leadSeconds') ? $('leadSeconds').value : 30, 10) || 30),
-    showMidnight: $('showMidnight') ? $('showMidnight').checked : true,
+    showMidnight: $('showMidnight') ? $('showMidnight').checked : false,
   };
   // The Islamic midnight row follows its switch at once, not at the next load.
   if (st && st.settings && st.settings.showMidnight !== settings.showMidnight) {
@@ -570,7 +570,7 @@ function renderAll() {
   $('focusMode').checked = settings.focusMode === true;
   if ($('strictFocus')) $('strictFocus').checked = settings.strictFocus === true;
   if ($('adhanChime')) $('adhanChime').checked = settings.adhanChime !== false;
-  if ($('showMidnight')) $('showMidnight').checked = settings.showMidnight !== false;
+  if ($('showMidnight')) $('showMidnight').checked = settings.showMidnight === true;
   $('method').value = String(settings.method != null ? settings.method : 2);
   $('school').value = String(settings.school != null ? settings.school : 0);
   $('hijriOffset').value = String(settings.hijriOffset || 0);
@@ -753,10 +753,11 @@ function renderList() {
       makeRow('sunrise', ico(ICO_SUN), t('sunrise'), sched.sunrise.time, {});
     }
     // Islamic midnight, halfway between sunset and true dawn (islamqa.info #9940).
-    // For information only, and only while its switch in Settings is on: it says
+    // For information only, and only once its switch in Settings is on (it is off
+    // by default): it says
     // nothing of when Isha's time ends, on which Sunni scholars differ. (A day
     // stored by an earlier version has none.)
-    if (p.name === 'Isha' && sched.midnight && st.settings.showMidnight !== false) {
+    if (p.name === 'Isha' && sched.midnight && st.settings.showMidnight === true) {
       makeRow('midnight', ico(ICO_MOON), t('midnight'), sched.midnight.time, { hint: t('midnight_hint') });
     }
   });
@@ -997,7 +998,7 @@ $('save').addEventListener('click', async () => {
     focusMode: $('focusMode').checked,
     strictFocus: $('strictFocus') ? $('strictFocus').checked : false,
     adhanChime: $('adhanChime') ? $('adhanChime').checked : true,
-    showMidnight: $('showMidnight') ? $('showMidnight').checked : true,
+    showMidnight: $('showMidnight') ? $('showMidnight').checked : false,
     country: place.country || '', // Open-Meteo has none for some places (Hebron, Gaza): never a made-up one
     state: place.state || '',
     city: place.city,

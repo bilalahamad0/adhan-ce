@@ -64,7 +64,7 @@ const DEFAULT_SETTINGS = {
   showHijri: true, // show the Hijri (Islamic) date in the popup header
   hijriOffset: 0, // ±days moon-sighting correction applied to the displayed Hijri date
   adjustMinutes: { Fajr: 0, Dhuhr: 0, Asr: 0, Maghrib: 0, Isha: 0 }, // ±5 min per prayer, to match a local mosque (see prayerAdjustments)
-  showMidnight: true, // show the Islamic midnight row after Isha (display only)
+  showMidnight: false, // show the Islamic midnight row after Isha (display only); off until turned on
 };
 
 const ALARM_PRAYER = 'adhan-prayer-fire';
