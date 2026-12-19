@@ -677,6 +677,7 @@ const ICO_SUN = [
   ['circle', { cx: 12, cy: 12, r: 4 }],
   ['path', { d: 'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4' }],
 ];
+const ICO_MOON = [['path', { d: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z' }]];
 const ICO_DOT = [['circle', { cx: 12, cy: 12, r: 4.2, fill: 'currentColor', stroke: 'none' }]];
 
 function renderList() {
@@ -687,9 +688,10 @@ function renderList() {
   const now = Date.now();
   const nextName = st.nextPrayer && st.nextPrayer.name;
 
-  const makeRow = (cls, icon, name, time, { tomorrow = false, prayer = null, adjustMin = 0 } = {}) => {
+  const makeRow = (cls, icon, name, time, { tomorrow = false, prayer = null, adjustMin = 0, hint = '' } = {}) => {
     const row = document.createElement('div');
     row.className = 'row' + (cls ? ' ' + cls : '');
+    if (hint) row.title = hint;
     row.appendChild(icon);
     const pn = document.createElement('span');
     pn.className = 'pname';
@@ -715,7 +717,7 @@ function renderList() {
       pt.appendChild(em);
     }
     row.appendChild(pt);
-    // Prayed check-off (sunrise gets an empty spacer to keep the columns aligned).
+    // Prayed check-off (Sunrise and Midnight get an empty spacer to keep the columns aligned).
     const pcheck = document.createElement('span');
     pcheck.className = 'pcheck';
     if (prayer) {
@@ -741,6 +743,11 @@ function renderList() {
     makeRow(cls, ico(ICO_DOT), t('prayer_' + p.name), p.time, { tomorrow: isNext && past && !pausedFor, prayer: p.name, adjustMin: p.adjustMin });
     if (p.name === 'Fajr' && sched.sunrise) {
       makeRow('sunrise', ico(ICO_SUN), t('sunrise'), sched.sunrise.time, {});
+    }
+    // Islamic midnight, halfway between sunset and Fajr: where Isha's time ends for
+    // Ibn Baz, as Sunrise ends Fajr's. Shown only (a day stored by an earlier version has none).
+    if (p.name === 'Isha' && sched.midnight) {
+      makeRow('midnight', ico(ICO_MOON), t('midnight'), sched.midnight.time, { hint: t('midnight_hint') });
     }
   });
 }

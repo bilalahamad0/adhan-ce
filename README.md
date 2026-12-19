@@ -23,6 +23,7 @@ and resolves locations via the free
 ## Features
 
 - **Next-prayer popup** — all five daily prayers with the next one highlighted and a live countdown.
+- **Islamic midnight** — a greyed row after Isha, halfway between sunset and Fajr: where Isha's time ends in the view of Ibn Baz and others (as Sunrise ends Fajr's). Shown only; it pauses nothing. Asked from Aladhan with `midnightMode=1` — its default midpoint runs to *sunrise* instead, 40–50 minutes later.
 - **Per-prayer adjustment** — move any Adhan up to 5 minutes earlier or later (Settings → Adjust prayer times; **All prayers** sets the five at once) to match your local mosque; the time shown, the countdown, the notification and the auto-pause all follow, and an adjusted time is marked (e.g. `+2`) in the list.
 - **Prayer tracking** — check each prayer off as you pray (enabled only once its time has passed); a monthly calendar shows your history as a heat-map with a streak, navigable month to month. Stored on-device (`prayerLog`).
 - **In-page heads-up countdown** — a card pinned to the bottom-right of whatever tab you're looking at, appearing before the prayer (default **30s**, configurable 15/30/60). No Resume button here, so it never competes with the focus screen.

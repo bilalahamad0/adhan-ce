@@ -83,6 +83,8 @@
   "prayer_Maghrib": "Akşam",
   "prayer_Isha": "Yatsı",
   "sunrise": "Güneş",
+  "midnight": "Gece yarısı",
+  "midnight_hint": "Şer'i gece yarısı: güneşin batışı ile imsak arasının ortası",
   "calc_method": "Hesaplama yöntemi",
   "asr_method": "İkindi (fıkhî) yöntemi",
   "asr_standard": "Standart (Şafii, Maliki, Hanbeli)",

@@ -3,7 +3,7 @@
 // pause at prayer time, and arms auto-resume. The per-second T-15 countdown and
 // the actual pausing/resuming of <video>/<audio> happen in content.js.
 
-import { ymd, ymdInTz, zonedToEpoch, computeNext, buildPrayers, isStaleFire, isPrematureFire, parseTimeToday, hhmmTo12h, PRAYER_ORDER, formatBadgeCountdown, formatCountdown, formatTooltipCountdown, PRAYER_BADGE_COLORS, PRAYER_BADGE_TEXT_COLORS, isRevalidationDue, revalidationAlarmAt, parseAladhanTime, parseAladhanIso, epochAtOffset, locationYmd, locationTime12h, isNewDay, dayBeforeMark, prayerAdjustments, shiftHm, keepCrossingPrayers, sameTimings, revalidationCrossesNow, revalidationRetryAt, REVALIDATE_MIN_GAP_MS, REVALIDATE_AT_MS, REVALIDATE_WINDOW_END_MS } from './lib/schedule.js';
+import { ymd, ymdInTz, DAY_MS, zonedToEpoch, computeNext, buildPrayers, isStaleFire, isPrematureFire, parseTimeToday, hhmmTo12h, PRAYER_ORDER, formatBadgeCountdown, formatCountdown, formatTooltipCountdown, PRAYER_BADGE_COLORS, PRAYER_BADGE_TEXT_COLORS, isRevalidationDue, revalidationAlarmAt, parseAladhanTime, parseAladhanIso, epochAtOffset, locationYmd, locationTime12h, isNewDay, dayBeforeMark, prayerAdjustments, shiftHm, keepCrossingPrayers, sameTimings, revalidationCrossesNow, revalidationRetryAt, REVALIDATE_MIN_GAP_MS, REVALIDATE_AT_MS, REVALIDATE_WINDOW_END_MS } from './lib/schedule.js';
 import { getCatalog, interpolate, isRTLLang, resolveLang } from './lib/i18n.js';
 import { emptyUsage, bump, prune } from './lib/usage.js';
 import { DEV } from './lib/buildinfo.js';
@@ -163,7 +163,7 @@ function noonOf(day, zone) {
 }
 
 // Fetch + parse one day's timings for `settings` into the stored schedule shape
-// ({date, prayers, sunrise, tz, fetchedAt}) without writing anything, so callers
+// ({date, prayers, sunrise, midnight, tz, fetchedAt}) without writing anything, so callers
 // can check the answer is still wanted before committing it. Throws unless each of
 // the five prayers (and Sunrise, when present) is an iso8601 time carrying its UTC
 // offset (see parseAladhanIso) or — all of them, from an answer without offsets —
@@ -181,7 +181,10 @@ function noonOf(day, zone) {
 // the same times; its day rollover is asked for the same way.
 async function fetchSchedule(settings, { day, tz, timeoutMs, byCoords = false } = {}) {
   const date = day ? ymdToAladhan(day) : ddmmyyyy(new Date());
-  const calc = `method=${settings.method}&school=${settings.school}`;
+  // midnightMode=1: Aladhan's Midnight halfway between sunset and Fajr, the night
+  // as the fiqh reckons it (Ibn Baz: Isha's time ends there), not its default
+  // sunset→sunrise, 40-50 minutes later. It moves no other time.
+  const calc = `method=${settings.method}&school=${settings.school}&midnightMode=1`;
   const init = { cache: 'no-store' };
   const signal = timeoutMs ? timeoutSignal(timeoutMs) : undefined;
   if (signal) init.signal = signal;
@@ -235,6 +238,12 @@ async function fetchSchedule(settings, { day, tz, timeoutMs, byCoords = false } 
   }
   const withOffset = names.filter((name) => read[name].offsetMin !== null).length;
   if (withOffset && withOffset !== names.length) throw new Error('Aladhan: mixed time formats');
+  // Islamic midnight is shown only, like Sunrise, but never a reason to refuse the
+  // day: one that is unreadable, or not in the same form as the rest, is left out.
+  // It comes after Maghrib, so a time of day before Maghrib's is the next day's
+  // (Istanbul's 00:11) — whatever date Aladhan writes beside it.
+  const midIso = withOffset ? parseAladhanIso(tmg.Midnight) : null;
+  const midHm = withOffset ? midIso && midIso.hm : parseAladhanTime(tmg.Midnight);
   // The user's minute adjustments (see prayerAdjustments), applied to a prayer's
   // time and instant alike — never across the day's midnight, where the day
   // rollover takes over (an Isha at 23:58 moves to 23:59 at most). Sunrise is
@@ -261,7 +270,13 @@ async function fetchSchedule(settings, { day, tz, timeoutMs, byCoords = false } 
     // ask for that day's own times (its offsets can differ, e.g. across a DST night).
     const today = day || locationYmd({ tz: zone, prayers, sunrise });
     if (today !== asked) return fetchSchedule(settings, { day: today, tz: zone, timeoutMs, byCoords });
-    return { date: asked, prayers, sunrise, tz: zone, fetchedAt: Date.now() };
+    let midnight = null;
+    if (midIso) {
+      // At Aladhan's own offset for it, so a day later is exactly DAY_MS later.
+      const ts = epochAtOffset(asked, midIso.hm, midIso.offsetMin);
+      midnight = { time: hhmmTo12h(midIso.hm), ts: ts > timed('Maghrib').ts ? ts : ts + DAY_MS, offsetMin: midIso.offsetMin };
+    }
+    return { date: asked, prayers, sunrise, midnight, tz: zone, fetchedAt: Date.now() };
   }
   // An answer without offsets: anchor every prayer's epoch to the location's
   // timezone through this browser's tz data, as before iso8601 was asked for.
@@ -281,7 +296,14 @@ async function fetchSchedule(settings, { day, tz, timeoutMs, byCoords = false } 
     sunrise = { time, ts: parseTimeToday(time, base, zone) };
     if (!Number.isFinite(sunrise.ts)) throw new Error('Aladhan: unreadable Sunrise time');
   }
-  return { date: ymdInTz(zone, base), prayers: prayers.map(tune), sunrise, tz: zone, fetchedAt: Date.now() };
+  let midnight = null;
+  if (midHm) {
+    const time = hhmmTo12h(midHm);
+    const maghrib = prayers.find((p) => p.name === 'Maghrib').ts;
+    const ts = parseTimeToday(time, base, zone);
+    midnight = { time, ts: ts > maghrib ? ts : parseTimeToday(time, new Date(base.getTime() + DAY_MS), zone) };
+  }
+  return { date: ymdInTz(zone, base), prayers: prayers.map(tune), sunrise, midnight, tz: zone, fetchedAt: Date.now() };
 }
 
 // Schedule commits (the check-then-write after a fetch) run one at a time, so a

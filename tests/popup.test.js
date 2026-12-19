@@ -991,6 +991,27 @@ describe('dev-only affordances', () => {
   });
 });
 
+describe('Islamic midnight row', () => {
+  it('follows Isha, explains itself, and has no checkbox', async () => {
+    const state = defaultState();
+    state.schedule.midnight = { time: '12:21 AM', ts: BASE + 11 * 3600e3 };
+    await load({ state });
+    const rows = [...$('list').querySelectorAll('.row')];
+    expect(rows).toHaveLength(7); // five prayers, Sunrise, Midnight
+    const mid = $('list').querySelector('.row.midnight');
+    expect(rows.indexOf(mid)).toBe(rows.indexOf($('list').querySelector('.row.p-isha')) + 1);
+    expect(mid.querySelector('.pname').textContent).toBe(EN.midnight);
+    expect(mid.querySelector('.ptime').textContent).toBe('12:21 AM');
+    expect(mid.title).toBe(EN.midnight_hint);
+    expect(mid.querySelector('.pcheck').children).toHaveLength(0); // a spacer, like Sunrise's
+  });
+
+  it('is absent from a day stored without it', async () => {
+    await load();
+    expect($('list').querySelector('.row.midnight')).toBeNull();
+  });
+});
+
 describe('prayer tracking', () => {
   it('puts a prayed-checkbox on each prayer row (sunrise gets a spacer) reflecting the log', async () => {
     const state = defaultState();

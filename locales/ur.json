@@ -83,6 +83,8 @@
   "prayer_Maghrib": "مغرب",
   "prayer_Isha": "عشاء",
   "sunrise": "طلوع آفتاب",
+  "midnight": "آدھی رات",
+  "midnight_hint": "شرعی آدھی رات: غروبِ آفتاب اور فجر کے درمیان کا نصف",
   "calc_method": "حساب کا طریقہ",
   "asr_method": "عصر کا فقہی طریقہ",
   "asr_standard": "معیاری (شافعی، مالکی، حنبلی)",

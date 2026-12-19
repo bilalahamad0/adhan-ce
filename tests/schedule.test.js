@@ -542,6 +542,15 @@ describe('pre-prayer revalidation', () => {
     it('detects a one-minute prayer change', () => {
       expect(sameTimings(sched(), sched({ ...TIMES, Asr: '04:16 PM' }))).toBe(false);
     });
+    it('detects a Midnight change, and a day stored before Midnight was asked for', () => {
+      const mid = { time: '12:21 AM', ts: Date.parse('2026-10-04T07:21:00Z') };
+      expect(sameTimings(sched(TIMES, { midnight: mid }), sched(TIMES, { midnight: { ...mid } }))).toBe(true);
+      expect(sameTimings(sched(TIMES, { midnight: mid }), sched(TIMES, { midnight: { ...mid, time: '12:22 AM', ts: mid.ts + 60e3 } }))).toBe(false);
+      // Stored by an earlier version (no key) vs a re-fetch carrying one: replaced.
+      expect(sameTimings(sched(), sched(TIMES, { midnight: mid }))).toBe(false);
+      // No key and null both mean "none".
+      expect(sameTimings(sched(), sched(TIMES, { midnight: null }))).toBe(true);
+    });
     it('detects Sunrise, tz, date and prayer-count changes', () => {
       expect(sameTimings(sched(), sched(TIMES, { sunrise: { time: '07:06 AM', ts: 1 } }))).toBe(false);
       expect(sameTimings(sched(), sched(TIMES, { sunrise: null }))).toBe(false);
