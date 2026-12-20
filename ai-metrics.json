@@ -1,6 +1,6 @@
 {
   "projectId": "adhan-ce",
-  "lastUpdated": "2026-12-13",
+  "lastUpdated": "2026-12-20",
   "aiContribution": 95,
   "agents": [
     {
@@ -29,15 +29,15 @@
     }
   ],
   "totalTokens": 698890653,
-  "totalCommits": 162,
-  "linesOfCode": 22768,
+  "totalCommits": 166,
+  "linesOfCode": 23427,
   "devCycleDays": 1,
   "manualEstimateDays": 14,
   "impact": "Auto-pauses media across every open browser tab at Adhan time · cross-tab prayer-focus mode",
   "cycle": "1 day",
   "beforeAI": "Manual prayer tracking; media kept playing during Adhan",
   "afterAI": "One-click extension pauses every tab at prayer time",
-  "tests": 578,
+  "tests": 612,
   "testSuites": 21,
   "tokensLastUpdated": "2026-12-10",
   "mergedPRs": 65,
