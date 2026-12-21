@@ -139,6 +139,7 @@ English
 
 **Publisher Name**: Bilal Ahamad
 **Contact Email**: adhan-caster@bilalahamad.com
+**Official URL**: `https://adhan.bilalahamad.com/` — chosen from the Search Console–verified sites in Store listing → Additional fields; it is what the listing shows as its "Website" link (not set yet: [#51](https://github.com/bilalahamad0/adhan-ce/issues/51))
 **Support URL**: `https://github.com/bilalahamad0/adhan-ce/issues`
 **Homepage URL**: `https://adhan.bilalahamad.com`
 
