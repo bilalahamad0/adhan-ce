@@ -137,6 +137,9 @@ describe('Settings Schema & PII Enforcement', () => {
     expect(sanitized.badgeMode).toBe('auto');
     expect(sanitized.theme).toBe('system');
 
+    expect(sanitizeSettings({ showMidnight: 0 }).showMidnight).toBe(false);
+    expect(sanitizeSettings({ showMidnight: 'yes' }).showMidnight).toBe(true);
+
     const withLang = sanitizeSettings({ lang: 'ar' });
     expect(withLang.lang).toBe('ar');
     const withBadLang = sanitizeSettings({ lang: 'not-a-lang-code' });

@@ -122,7 +122,14 @@ Reviewers (and the Featured-badge team) read these. Be specific — vague justif
 - ✅ Certify: not sold to third parties; not used for unrelated purposes; not used for creditworthiness.
 - Link your privacy policy: `https://adhan.bilalahamad.com/privacy-policy.html`
 
-> ⏳ **Timing:** the live CWS listing still points to the old `bilalahamad0.github.io/adhan-ce/privacy-policy.html` from the v1.7.4 submission. **Update the Website + privacy-policy fields to the new `adhan.bilalahamad.com` URLs only AFTER v1.7.4 is approved** — editing a listing mid-review is best avoided. The github.io URL stays live (and its `<link rel="canonical">` points to the new domain) until then, so nothing breaks.
+> ✅ **Privacy policy: done.** The live listing links `https://adhan.bilalahamad.com/privacy-policy.html`, and the old `bilalahamad0.github.io` URL no longer appears on it (checked 2026-12-21 on v2.1.5; [#47](https://github.com/bilalahamad0/adhan-ce/issues/47)).
+>
+> ⏳ **Website and Support links: still to do ([#51](https://github.com/bilalahamad0/adhan-ce/issues/51)).** The listing shows no **Website** link and no **Support** section, because those Dashboard fields were never set. The CWS API can't set them, so this is a manual edit. In the Developer Dashboard → **Store listing** → **Additional fields**:
+> - **Official URL:** choose the Search Console property `https://adhan.bilalahamad.com/`. This is what the listing shows as its "Website" link. If only `bilalahamad.com` is offered, add `https://adhan.bilalahamad.com/` as a site in Search Console first; don't pick bare `bilalahamad.com`, or the link goes there. The publisher account must be an owner of the property.
+> - **Homepage URL:** `https://adhan.bilalahamad.com/`
+> - **Support URL:** `https://github.com/bilalahamad0/adhan-ce/issues`
+>
+> Then **Save draft** → **Submit for review**, on its own without a new package.
 
 ---
 

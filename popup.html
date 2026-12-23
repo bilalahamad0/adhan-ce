@@ -258,6 +258,21 @@
                 </div>
               </div>
 
+              <!-- Islamic midnight row in the prayer list (display only) -->
+              <div class="set-row col" id="midnightRow">
+                <div class="set-row-head">
+                  <span class="set-label" data-i18n="midnight">Islamic midnight</span>
+                  <span class="cc-tag" id="midnightTag" aria-hidden="true" hidden>ON</span>
+                </div>
+                <span class="set-desc" data-i18n="show_midnight_desc">Show, after Isha, the time halfway between sunset and Fajr.</span>
+                <div class="seg" id="midnightTile" role="group" aria-label="Islamic midnight" data-i18n-attr="aria-label:midnight" style="--n:2" tabindex="0">
+                  <span class="seg-thumb" aria-hidden="true"></span>
+                  <button type="button" class="seg-opt" data-val="show" data-i18n="tag_on">ON</button>
+                  <button type="button" class="seg-opt" data-val="hide" data-i18n="tag_off">OFF</button>
+                </div>
+                <input type="checkbox" id="showMidnight" class="cc-input" tabindex="-1" aria-hidden="true" hidden />
+              </div>
+
               <!-- 6. Adhan Focus Master Switch -->
               <div class="set-row col" id="enabledRow">
                 <div class="set-row-head">

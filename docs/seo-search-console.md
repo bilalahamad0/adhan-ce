@@ -152,7 +152,8 @@ A brand-new domain has near-zero authority. Give Google reasons to crawl and ind
 - [ ] Submit `https://adhan.bilalahamad.com/sitemap.xml`
 - [ ] Inspect homepage → **Test live URL** → **Request indexing**
 - [ ] Import into Bing Webmaster Tools
-- [ ] After v1.7.4 is approved: swap the CWS Website + privacy URLs to `adhan.bilalahamad.com`
+- [x] CWS privacy-policy URL swapped to `https://adhan.bilalahamad.com/privacy-policy.html` (live; [#47](https://github.com/bilalahamad0/adhan-ce/issues/47))
+- [ ] CWS Website link: set the Dashboard's **Official URL** (Search Console property `https://adhan.bilalahamad.com/`), **Homepage URL** and **Support URL** — see `docs/store-listing.md` §6 ([#51](https://github.com/bilalahamad0/adhan-ce/issues/51))
 - [ ] Add a couple of real backlinks; then monitor the Page Indexing report over days–weeks
 
 ---

@@ -337,6 +337,9 @@ body {
 .row.sunrise { background: transparent; }
 .row.sunrise .pname, .row.sunrise .ptime { color: var(--faint); font-weight: 600; }
 .row.sunrise .pico { color: var(--gold); opacity: .9; }
+.row.midnight { background: transparent; }
+.row.midnight .pname, .row.midnight .ptime { color: var(--faint); font-weight: 600; }
+.row.midnight .pico { color: var(--faint); opacity: .9; }
 
 /* Signature prayer badge color dots — matching the toolbar icon badge */
 .row.p-fajr .pico { color: #1d4ed8; }

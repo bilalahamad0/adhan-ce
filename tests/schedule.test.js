@@ -35,7 +35,12 @@ import {
   revalidationRetryAt,
   REVALIDATE_RETRY_AT_MS,
   REVALIDATE_MIN_GAP_MS,
+  isPastMidnight,
+  onNightAfter,
+  scheduleDay,
+  isNewDay,
 } from '../lib/schedule.js';
+import { OSLO_STORED_0621 } from './helpers/aladhan-live.js';
 
 const ALL = { Fajr: '04:27 AM', Dhuhr: '01:05 PM', Asr: '04:56 PM', Maghrib: '08:17 PM', Isha: '09:43 PM' };
 const BASE = new Date(2026, 4, 23); // 2026-05-23, local
@@ -542,6 +547,15 @@ describe('pre-prayer revalidation', () => {
     it('detects a one-minute prayer change', () => {
       expect(sameTimings(sched(), sched({ ...TIMES, Asr: '04:16 PM' }))).toBe(false);
     });
+    it('detects a Midnight change, and a day stored before Midnight was asked for', () => {
+      const mid = { time: '12:21 AM', ts: Date.parse('2026-10-04T07:21:00Z') };
+      expect(sameTimings(sched(TIMES, { midnight: mid }), sched(TIMES, { midnight: { ...mid } }))).toBe(true);
+      expect(sameTimings(sched(TIMES, { midnight: mid }), sched(TIMES, { midnight: { ...mid, time: '12:22 AM', ts: mid.ts + 60e3 } }))).toBe(false);
+      // Stored by an earlier version (no key) vs a re-fetch carrying one: replaced.
+      expect(sameTimings(sched(), sched(TIMES, { midnight: mid }))).toBe(false);
+      // No key and null both mean "none".
+      expect(sameTimings(sched(), sched(TIMES, { midnight: null }))).toBe(true);
+    });
     it('detects Sunrise, tz, date and prayer-count changes', () => {
       expect(sameTimings(sched(), sched(TIMES, { sunrise: { time: '07:06 AM', ts: 1 } }))).toBe(false);
       expect(sameTimings(sched(), sched(TIMES, { sunrise: null }))).toBe(false);
@@ -663,5 +677,67 @@ describe('keepCrossingPrayers (a same-day re-fetch, e.g. a saved adjustment)', (
     const older = { ...stored, prayers: stored.prayers.map(({ offsetMin, ...p }) => p) };
     expect(keepCrossingPrayers(older, plus3, at('12:18'))).toBe(plus3);
     expect(keepCrossingPrayers(null, plus3, at('12:18'))).toBe(plus3);
+  });
+});
+
+describe('a Maghrib or Isha past midnight (Oslo, 21 June 2026: Isha at 00:12)', () => {
+  const oslo = (hm, day = '2026-06-21') => Date.parse(`${day}T${hm}:00+02:00`);
+  const ISHA = oslo('00:12', '2026-06-22');
+  const stored = { ...OSLO_STORED_0621, fetchedAt: oslo('10:00') };
+  const withIsha = (s, ts) => ({ ...s, prayers: s.prayers.map((p) => (p.name === 'Isha' ? { ...p, ts } : p)) });
+  // As up to 2.1.4 stored it: at 00:12 on the 21st, before its Fajr.
+  const early = withIsha(stored, oslo('00:12'));
+
+  it('isPastMidnight: a Maghrib or Isha whose time of day is before Dhuhr\'s', () => {
+    expect(isPastMidnight('Isha', '00:12', '13:19')).toBe(true);
+    expect(isPastMidnight('Maghrib', '00:04', '13:30')).toBe(true); // Reykjavik
+    expect(isPastMidnight('Isha', '00:52', '13:30')).toBe(true);
+    expect(isPastMidnight('Isha', '23:56', '13:19')).toBe(false);
+    expect(isPastMidnight('Maghrib', '22:44', '13:19')).toBe(false);
+    expect(isPastMidnight('Fajr', '02:21', '13:19')).toBe(false);
+    expect(isPastMidnight('Asr', '18:00', '13:19')).toBe(false);
+  });
+
+  it('onNightAfter moves a Maghrib or Isha an earlier version stored before Dhuhr a day later', () => {
+    expect(onNightAfter(early.prayers)).toEqual(stored.prayers);
+    const reykjavik = [
+      { name: 'Dhuhr', ts: Date.parse('2026-06-21T13:30:00Z') },
+      { name: 'Maghrib', ts: Date.parse('2026-06-21T00:04:00Z') },
+      { name: 'Isha', ts: Date.parse('2026-06-21T00:52:00Z') },
+    ];
+    expect(onNightAfter(reykjavik).map((p) => p.ts)).toEqual([reykjavik[0].ts, reykjavik[1].ts + DAY_MS, reykjavik[2].ts + DAY_MS]);
+    expect(onNightAfter(stored.prayers)).toEqual(stored.prayers);
+    expect(onNightAfter([{ name: 'Isha', ts: 1 }])).toEqual([{ name: 'Isha', ts: 1 }]); // no Dhuhr to tell by
+    expect(onNightAfter(undefined)).toEqual([]);
+  });
+
+  it('computeNext: tonight\'s Isha after Maghrib, then the next day\'s Fajr', () => {
+    expect(computeNext(stored.prayers, oslo('22:44') + 1000)).toEqual({ name: 'Isha', time: '12:12 AM', ts: ISHA });
+    expect(computeNext(stored.prayers, oslo('00:05', '2026-06-22'))).toEqual({ name: 'Isha', time: '12:12 AM', ts: ISHA });
+    expect(computeNext(stored.prayers, ISHA + 1000)).toEqual({ name: 'Fajr', time: '02:21 AM', ts: oslo('02:21', '2026-06-22') });
+  });
+
+  it('scheduleDay / isNewDay: the night after the 21st is the 21st\'s until its Isha has come', () => {
+    expect(scheduleDay(stored, oslo('23:59'))).toBe('2026-06-21');
+    expect(scheduleDay(stored, oslo('00:05', '2026-06-22'))).toBe('2026-06-21');
+    expect(isNewDay(stored, oslo('00:05', '2026-06-22'))).toBe(false);
+    expect(scheduleDay(stored, ISHA)).toBe('2026-06-22');
+    expect(isNewDay(stored, ISHA)).toBe(true);
+    // An earlier version's Isha, read on its night, holds the day too.
+    expect(isNewDay(early, oslo('00:05', '2026-06-22'))).toBe(false);
+    // An Isha before midnight: the day ends at midnight, as always.
+    expect(isNewDay(withIsha(stored, oslo('23:56')), oslo('00:00', '2026-06-22'))).toBe(true);
+    // Only the night right after a day whose own Dhuhr is on its date.
+    expect(isNewDay({ ...stored, date: '2026-06-20' }, oslo('23:00'))).toBe(true);
+    expect(scheduleDay({ ...stored, prayers: stored.prayers.filter((p) => p.name !== 'Dhuhr') }, oslo('00:05', '2026-06-22'))).toBe('2026-06-22');
+  });
+
+  it('a re-read of the day sees an earlier version\'s Isha on its night: not crossing now, and kept there when it would', () => {
+    expect(revalidationCrossesNow(early.prayers, stored.prayers, oslo('23:00'))).toEqual([]);
+    expect(keepCrossingPrayers(early, stored, oslo('23:00'))).toBe(stored);
+    // A re-read whose Isha (23:56) has passed by 00:05 keeps the night's, on the night.
+    const m7 = withIsha(stored, oslo('23:56'));
+    const kept = keepCrossingPrayers(early, m7, oslo('00:05', '2026-06-22'));
+    expect(kept.prayers.find((p) => p.name === 'Isha')).toEqual({ name: 'Isha', time: '12:12 AM', ts: ISHA, offsetMin: 120 });
   });
 });

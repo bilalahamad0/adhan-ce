@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import { makeChrome } from './helpers/chrome-mock.js';
 import { makeFetch } from './helpers/fetch-mock.js';
 import { simulateStaleTzData } from './helpers/stale-icu.js';
+import { OSLO_STORED_0621 } from './helpers/aladhan-live.js';
 import { tzOffsetMs } from '../lib/schedule.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -991,6 +992,63 @@ describe('dev-only affordances', () => {
   });
 });
 
+describe('Islamic midnight row', () => {
+  it('follows Isha, explains itself, and has no checkbox, once turned on', async () => {
+    const state = defaultState();
+    state.schedule.midnight = { time: '12:21 AM', ts: BASE + 11 * 3600e3 };
+    state.settings.showMidnight = true;
+    await load({ state });
+    const rows = [...$('list').querySelectorAll('.row')];
+    expect(rows).toHaveLength(7); // five prayers, Sunrise, Islamic midnight
+    const mid = $('list').querySelector('.row.midnight');
+    expect(rows.indexOf(mid)).toBe(rows.indexOf($('list').querySelector('.row.p-isha')) + 1);
+    expect(mid.querySelector('.pname').textContent).toBe(EN.midnight);
+    expect(mid.querySelector('.ptime').textContent).toBe('12:21 AM');
+    expect(mid.title).toBe(EN.midnight_hint);
+    expect(mid.querySelector('.pcheck').children).toHaveLength(0); // a spacer, like Sunrise's
+  });
+
+  it('is absent from a day stored without it', async () => {
+    const state = defaultState();
+    state.settings.showMidnight = true;
+    await load({ state });
+    expect($('list').querySelector('.row.midnight')).toBeNull();
+  });
+
+  it('is hidden while its switch in Settings is off, and off when never set', async () => {
+    for (const showMidnight of [false, undefined]) {
+      const state = defaultState();
+      state.schedule.midnight = { time: '12:21 AM', ts: BASE + 11 * 3600e3 };
+      state.settings.showMidnight = showMidnight;
+      await load({ state });
+      expect($('showMidnight').checked).toBe(false);
+      expect($('list').querySelector('.row.midnight')).toBeNull();
+      expect($('list').querySelectorAll('.row')).toHaveLength(6);
+    }
+  });
+
+  it('its switch (off by default) shows and hides the row at once, and is saved', async () => {
+    const state = defaultState();
+    state.schedule.midnight = { time: '12:21 AM', ts: BASE + 11 * 3600e3 };
+    await load({ state });
+    expect($('showMidnight').checked).toBe(false); // no stored value: hidden
+    expect($('midnightTile').classList.contains('on')).toBe(false);
+    expect($('midnightTag').textContent).toBe('OFF');
+    expect($('list').querySelector('.row.midnight')).toBeNull();
+
+    $('midnightTile').querySelector('[data-val="show"]').click();
+    await settle();
+    expect($('list').querySelector('.row.midnight .ptime').textContent).toBe('12:21 AM');
+    expect($('midnightTag').textContent).toBe('ON');
+    expect([...chrome.__.sent].reverse().find((m) => m.type === 'SAVE_SETTINGS').settings).toMatchObject({ showMidnight: true });
+
+    $('midnightTile').querySelector('[data-val="hide"]').click();
+    await settle();
+    expect($('list').querySelector('.row.midnight')).toBeNull();
+    expect([...chrome.__.sent].reverse().find((m) => m.type === 'SAVE_SETTINGS').settings).toMatchObject({ showMidnight: false });
+  });
+});
+
 describe('prayer tracking', () => {
   it('puts a prayed-checkbox on each prayer row (sunrise gets a spacer) reflecting the log', async () => {
     const state = defaultState();
@@ -1609,5 +1667,54 @@ describe('no place chosen yet (locationConfirmed false)', () => {
   it("the guide's location slide names a chosen place", async () => {
     await load({ state: { ...defaultState(), locationConfirmed: true }, initialStorage: { onboardingCompleted: false } });
     expect($('obCurrentLoc').textContent).toBe('Sunnyvale, California, United States');
+  });
+});
+
+// Oslo on 21 June 2026: Isha at 00:12, after Maghrib at 22:44, stored by the worker
+// on the night after the 21st (see the same fixture in background.test.js).
+describe("an Isha past midnight (Oslo, 21 June 2026)", () => {
+  const oslo = (hm, day = '2026-06-21') => Date.parse(`${day}T${hm}:00+02:00`);
+  const ISHA = oslo('00:12', '2026-06-22');
+  const osloState = () => ({
+    ...defaultState(),
+    settings: { ...defaultState().settings, city: 'Oslo', state: '', country: 'Norway', lat: 59.91, lon: 10.75, method: 3 },
+    schedule: { ...OSLO_STORED_0621, fetchedAt: oslo('10:00') },
+    nextPrayer: { name: 'Isha', time: '12:12 AM', ts: ISHA },
+    prayerLog: { '2026-06-21': { Maghrib: true } },
+  });
+  const row = (name) => document.querySelector(`#list .row.p-${name.toLowerCase()}`);
+
+  it.each([
+    ['after Maghrib', oslo('23:00')],
+    ['past midnight, before it', oslo('00:05', '2026-06-22')],
+  ])('%s, it is the next prayer and still to come: not past, not tomorrow\'s, not yet markable', async (_label, now) => {
+    jest.setSystemTime(now);
+    await load({ state: osloState() });
+    const isha = row('Isha');
+    expect(isha.classList.contains('next')).toBe(true);
+    expect(isha.classList.contains('past')).toBe(false);
+    expect(isha.querySelector('.ptime').textContent).toBe('12:12 AM'); // no "tomorrow"
+    expect(isha.querySelector('.pcheck input').disabled).toBe(true);
+    expect(row('Maghrib').classList.contains('past')).toBe(true);
+    expect(row('Maghrib').querySelector('.pcheck input').disabled).toBe(false);
+    expect($('nextName').textContent).toBe('Isha');
+    // The tracker's day is the 21st, its Isha locked until it comes.
+    document.querySelector('[data-tab="tracker"]').click();
+    const pills = [...$('ddPrayers').querySelectorAll('.dd-p')];
+    expect(pills.map((p) => p.classList.contains('locked'))).toEqual([false, false, false, false, true]);
+    expect(pills[3].classList.contains('on')).toBe(true); // Maghrib, logged on the 21st
+  });
+
+  it('once it has come, its row is past and it can be marked for the 21st', async () => {
+    jest.setSystemTime(ISHA + 60e3);
+    const sent = [];
+    const state = { ...osloState(), nextPrayer: { name: 'Fajr', time: '02:21 AM', ts: oslo('02:21', '2026-06-22') } };
+    await load({ state, send: (m) => (sent.push(m), m.type === 'GET_STATE' ? state : { ok: true, prayerLog: {} }) });
+    expect(row('Isha').classList.contains('past')).toBe(true);
+    const box = row('Isha').querySelector('.pcheck input');
+    expect(box.disabled).toBe(false);
+    box.click();
+    await settle();
+    expect(sent.find((m) => m.type === 'TOGGLE_PRAYER')).toEqual({ type: 'TOGGLE_PRAYER', date: '2026-06-21', prayer: 'Isha' });
   });
 });

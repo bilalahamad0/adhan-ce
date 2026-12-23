@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import { makeChrome, flush } from './helpers/chrome-mock.js';
 import { makeFetch, aladhanPayload } from './helpers/fetch-mock.js';
 import { simulateStaleTzData } from './helpers/stale-icu.js';
+import { OSLO_ISO, OSLO_PLAIN_0621, OSLO_M7_0621, REYKJAVIK_0621, OSLO_STORED_0621 } from './helpers/aladhan-live.js';
 import { ymd, ymdInTz, zonedToEpoch, computeNext, buildPrayers, parseTimeToday, hhmmTo12h, epochAtOffset, tzOffsetMs, PRAYER_ORDER, DAY_MS } from '../lib/schedule.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,6 +40,7 @@ const DEFAULTS = {
   showHijri: true,
   hijriOffset: 0,
   adjustMinutes: { Fajr: 0, Dhuhr: 0, Asr: 0, Maghrib: 0, Isha: 0 },
+  showMidnight: false,
 };
 
 // Serve real /locales catalogs to fetch() so the i18n round-trips are faithful.
@@ -1231,7 +1233,7 @@ describe('pre-prayer revalidation (self-healing schedule)', () => {
   // The daily request with today's (location) date pinned — the same request any
   // other client following the rule sends.
   const TODAY_URL =
-    'https://api.aladhan.com/v1/timingsByCity/03-10-2026?city=Sunnyvale&country=United%20States&method=2&school=0&state=California&iso8601=true';
+    'https://api.aladhan.com/v1/timingsByCity/03-10-2026?city=Sunnyvale&country=United%20States&method=2&school=0&midnightMode=1&state=California&iso8601=true';
 
   // The schedule background.js would have stored from a morning fetch of `timings`.
   function morningSchedule(timings = TIMINGS, fetchedAt = NOW - 8 * 3600e3) {
@@ -2269,6 +2271,7 @@ describe("prayer instants come from Aladhan's UTC offsets, not this browser's tz
     date: day,
     prayers: PRAYER_ORDER.map((name) => ({ name, time: hhmmTo12h(CASA[name]), ts: utc(CASA[name], day), offsetMin: 0 })),
     sunrise: { time: hhmmTo12h(CASA.Sunrise), ts: utc(CASA.Sunrise, day), offsetMin: 0 },
+    midnight: null, // CASA carries no Midnight
     tz: 'Africa/Casablanca',
     fetchedAt: NOW,
   });
@@ -2462,6 +2465,229 @@ describe("prayer instants come from Aladhan's UTC offsets, not this browser's tz
   });
 });
 
+// At high latitudes in summer Isha comes past midnight: in Oslo on 21 June 2026 at
+// 00:12, after Maghrib at 22:44; in Reykjavik Maghrib too. Aladhan dates such a
+// time on the day asked for all the same (see tests/helpers/aladhan-live.js). It is
+// stored on the night after that day, and that night stays the day's until it comes.
+describe('a Maghrib or Isha past midnight (Oslo, Reykjavik, 21 June 2026)', () => {
+  const OSLO = { ...DEFAULTS, city: 'Oslo', state: '', country: 'Norway', method: 3 };
+  const oslo = (hm, day = '2026-06-21') => Date.parse(`${day}T${hm}:00+02:00`);
+  const ISHA = oslo('00:12', '2026-06-22'); // the 21st's Isha
+  const FAJR_22 = oslo('02:21', '2026-06-22');
+  const aladhanCalls = (fetch) => fetch.calls.filter((u) => u.includes('api.aladhan.com'));
+  const ishaOf = (schedule) => schedule.prayers.find((p) => p.name === 'Isha');
+  // Aladhan answering each day with its live answer for that day (503 for others).
+  const live = (days = OSLO_ISO, timezone = 'Europe/Oslo', extra = {}) => [
+    'api.aladhan.com',
+    (url) => {
+      const timings = days[url.match(/\/(\d{2}-\d{2}-\d{4})\?/)[1]];
+      return timings ? aladhanPayload({ timings, meta: { timezone }, data: requestedDay(url), ...extra }) : { status: 503 };
+    },
+  ];
+  const stored = (fetchedAt = oslo('10:00')) => ({ ...OSLO_STORED_0621, fetchedAt });
+
+  beforeEach(() => {
+    jest.useFakeTimers({
+      now: oslo('10:00'),
+      doNotFake: ['Intl', 'nextTick', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'queueMicrotask', 'hrtime', 'performance'],
+    });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("stores Oslo's 00:12 Isha on the night after the 21st, not before its Fajr", async () => {
+    const { h, fetch } = await loadBackground({ storage: { settings: OSLO }, fetchRoutes: [live()] });
+    await h.fireAlarm(ALARM_TICK);
+    await flush();
+    // (this machine's date first when it is the 20th: see fetchSchedule)
+    expect(aladhanCalls(fetch).at(-1)).toBe('https://api.aladhan.com/v1/timingsByCity/21-06-2026?city=Oslo&country=Norway&method=3&school=0&midnightMode=1&iso8601=true');
+    expect(h.store.schedule).toEqual(stored());
+    expect(ishaOf(h.store.schedule)).toEqual({ name: 'Isha', time: '12:12 AM', ts: ISHA, offsetMin: 120 });
+    // In time order, Isha last, after Maghrib.
+    const ts = h.store.schedule.prayers.map((p) => p.ts);
+    expect(ts).toEqual([...ts].sort((a, b) => a - b));
+    expect(h.store.nextPrayer).toEqual({ name: 'Dhuhr', time: '01:19 PM', ts: oslo('13:19') });
+  });
+
+  it('...from an answer without offsets too', async () => {
+    const plain = ['api.aladhan.com', (url) => aladhanPayload({ timings: OSLO_PLAIN_0621, meta: { timezone: 'Europe/Oslo' }, data: requestedDay(url), plain: true })];
+    const { h } = await loadBackground({ storage: { settings: OSLO }, fetchRoutes: [plain] });
+    await h.fireAlarm(ALARM_TICK);
+    await flush();
+    expect(h.store.schedule.date).toBe('2026-06-21');
+    expect(h.store.schedule.prayers).toEqual(OSLO_STORED_0621.prayers.map(({ offsetMin, ...p }) => p));
+    expect(ishaOf(h.store.schedule)).toEqual({ name: 'Isha', time: '12:12 AM', ts: ISHA });
+  });
+
+  it('keeps an Isha before midnight on the day (method 7: 23:56)', async () => {
+    const { h } = await loadBackground({ storage: { settings: { ...OSLO, method: 7 } }, fetchRoutes: [live({ ...OSLO_ISO, '21-06-2026': OSLO_M7_0621 })] });
+    await h.fireAlarm(ALARM_TICK);
+    await flush();
+    expect(h.store.schedule.date).toBe('2026-06-21');
+    expect(ishaOf(h.store.schedule)).toEqual({ name: 'Isha', time: '11:56 PM', ts: oslo('23:56'), offsetMin: 120 });
+  });
+
+  it("moves Reykjavik's 00:04 Maghrib with its 00:52 Isha onto the night after", async () => {
+    const REYKJAVIK = { ...DEFAULTS, city: 'Reykjavik', state: '', country: 'Iceland', method: 3 };
+    // The day before's schedule: the day-start fetch asks for the location's 21st.
+    const prev = { date: '2026-06-20', prayers: [], sunrise: null, tz: 'Atlantic/Reykjavik', fetchedAt: oslo('10:00', '2026-06-20') };
+    const { h } = await loadBackground({ storage: { settings: REYKJAVIK, schedule: prev }, fetchRoutes: [live({ '21-06-2026': REYKJAVIK_0621 }, 'Atlantic/Reykjavik')] });
+    await h.fireAlarm(ALARM_TICK);
+    await flush();
+    const utc = (hm, day = '2026-06-21') => Date.parse(`${day}T${hm}:00Z`);
+    expect(h.store.schedule).toMatchObject({ date: '2026-06-21', tz: 'Atlantic/Reykjavik', sunrise: { time: '02:55 AM', ts: utc('02:55') } });
+    expect(h.store.schedule.prayers.map(({ name, time, ts }) => [name, time, ts])).toEqual([
+      ['Fajr', '02:04 AM', utc('02:04')],
+      ['Dhuhr', '01:30 PM', utc('13:30')],
+      ['Asr', '06:22 PM', utc('18:22')],
+      ['Maghrib', '12:04 AM', utc('00:04', '2026-06-22')],
+      ['Isha', '12:52 AM', utc('00:52', '2026-06-22')],
+    ]);
+    // Islamic midnight (01:04) is placed after that moved Maghrib, on the 22nd too.
+    expect(h.store.schedule.midnight).toEqual({ time: '01:04 AM', ts: utc('01:04', '2026-06-22'), offsetMin: 0 });
+  });
+
+  it('the popup sees tonight\'s Isha as upcoming and next, not tomorrow\'s, and it is markable once it has come', async () => {
+    jest.setSystemTime(oslo('23:00')); // Maghrib (22:44) has come
+    const { h, fetch } = await loadBackground({
+      storage: { settings: OSLO, schedule: stored(), nextPrayer: { name: 'Isha', time: '12:12 AM', ts: ISHA }, paused: { active: false } },
+      fetchRoutes: [live()],
+    });
+    const toggleIsha = () => h.sendRuntimeMessage({ type: 'TOGGLE_PRAYER', date: '2026-06-21', prayer: 'Isha' });
+    let st = await h.sendRuntimeMessage({ type: 'GET_STATE' });
+    // The Isha row is not past, and the next prayer is that row's own instant: the
+    // popup marks a past row (ts < now) "tomorrow" when it is the next prayer.
+    expect(ishaOf(st.schedule).ts).toBe(ISHA);
+    expect(ishaOf(st.schedule).ts).toBeGreaterThan(Date.now());
+    expect(st.nextPrayer).toEqual({ name: 'Isha', time: '12:12 AM', ts: ISHA });
+    expect(await toggleIsha()).toEqual({ ok: false, error: 'prayer time has not passed yet' });
+
+    // Past midnight, the night is still the 21st's until its Isha has come.
+    jest.setSystemTime(oslo('00:05', '2026-06-22'));
+    st = await h.sendRuntimeMessage({ type: 'GET_STATE' });
+    expect(aladhanCalls(fetch)).toHaveLength(0);
+    expect(st.schedule.date).toBe('2026-06-21');
+    expect(st.nextPrayer).toEqual({ name: 'Isha', time: '12:12 AM', ts: ISHA });
+    expect(await toggleIsha()).toEqual({ ok: false, error: 'prayer time has not passed yet' });
+
+    jest.setSystemTime(ISHA + 60e3);
+    expect(await toggleIsha()).toEqual({ ok: true, prayerLog: { '2026-06-21': { Isha: true } } });
+    // Then the 22nd is fetched, its Isha on the night after it.
+    st = await h.sendRuntimeMessage({ type: 'GET_STATE' });
+    expect(aladhanCalls(fetch)).toEqual(['https://api.aladhan.com/v1/timingsByCity/22-06-2026?city=Oslo&country=Norway&method=3&school=0&midnightMode=1&iso8601=true']);
+    expect(st.schedule.date).toBe('2026-06-22');
+    expect(ishaOf(st.schedule).ts).toBe(oslo('00:12', '2026-06-23'));
+    expect(st.schedule.dayBefore).toEqual({ ts: ISHA, offsetMin: 120 });
+    expect(st.nextPrayer).toEqual({ name: 'Fajr', time: '02:21 AM', ts: FAJR_22 });
+  });
+
+  it('fires Isha once, at 00:12, through the night\'s ticks, popup opens, a browser start and the day rollover', async () => {
+    jest.setSystemTime(oslo('18:30'));
+    const { h, chrome } = await loadBackground({
+      storage: { settings: { ...OSLO, adhanChime: false }, schedule: stored(), nextPrayer: { name: 'Maghrib', time: '10:44 PM', ts: oslo('22:44') }, paused: { active: false }, lang: 'en' },
+      fetchRoutes: [live()],
+    });
+    // Chrome's alarms: a periodic one first fires a period after it is created; a
+    // one-shot one is gone once fired.
+    const create = chrome.alarms.create;
+    chrome.alarms.create = (name, o) => create(name, o.when == null ? { ...o, when: Date.now() + o.periodInMinutes * 60e3 } : o);
+    const shown = [];
+    const notify = chrome.notifications.create;
+    chrome.notifications.create = (id, o) => (shown.push({ id, at: Date.now() }), notify(id, o));
+    // Things that happen besides alarms, in time order: popup opens and a browser
+    // start in the minutes between midnight and Isha, when the day used to roll over.
+    const events = [
+      [oslo('23:59'), () => h.sendRuntimeMessage({ type: 'GET_STATE' })],
+      [oslo('00:01', '2026-06-22'), () => h.sendRuntimeMessage({ type: 'GET_STATE' })],
+      [oslo('00:03', '2026-06-22'), () => h.fireStartup()],
+      [oslo('00:11', '2026-06-22'), () => h.sendRuntimeMessage({ type: 'GET_STATE' })],
+    ];
+    await h.fireAlarm(ALARM_TICK);
+    await flush();
+    const end = oslo('03:00', '2026-06-22');
+    for (let i = 0; i < 500; i++) {
+      // The earliest alarm due (the prayer's first at a tie); the badge only redraws.
+      let next = null;
+      for (const [name, o] of h.alarms) {
+        if (name === ALARM_BADGE) continue;
+        if (!next || o.when < next.when || (o.when === next.when && name === ALARM_PRAYER)) next = { name, ...o };
+      }
+      if (events.length && events[0][0] < (next ? next.when : Infinity)) {
+        const [when, run] = events.shift();
+        jest.setSystemTime(when);
+        await run();
+        await flush();
+        continue;
+      }
+      if (!next || next.when > end) break;
+      jest.setSystemTime(Math.max(Date.now(), next.when));
+      if (next.periodInMinutes) h.alarms.set(next.name, { periodInMinutes: next.periodInMinutes, when: next.when + next.periodInMinutes * 60e3 });
+      else h.alarms.delete(next.name);
+      await h.fireAlarm(next.name);
+      await flush();
+    }
+
+    expect(shown).toEqual([
+      { id: `adhan-${oslo('22:44')}`, at: oslo('22:44') },
+      { id: `adhan-${ISHA}`, at: ISHA },
+      { id: `adhan-${FAJR_22}`, at: FAJR_22 },
+    ]);
+    expect(h.notifications.map((n) => n.options.title)).toEqual(['Maghrib', 'Isha', 'Fajr'].map((p) => expect.stringContaining(p)));
+    expect(h.store.usage.totals.pauses).toBe(3);
+    // The 22nd was fetched once its night's Isha had come.
+    expect(h.store.schedule).toMatchObject({ date: '2026-06-22', dayBefore: { ts: ISHA, offsetMin: 120 } });
+    expect(h.store.nextPrayer).toEqual({ name: 'Dhuhr', time: '01:19 PM', ts: oslo('13:19', '2026-06-22') });
+  });
+
+  it('a Refresh or a calculation change after midnight re-reads the 21st, and its Isha still comes', async () => {
+    jest.setSystemTime(oslo('00:05', '2026-06-22'));
+    const m7 = ['method=7', (url) => aladhanPayload({ timings: OSLO_M7_0621, meta: { timezone: 'Europe/Oslo' }, data: requestedDay(url) })];
+    const { h, fetch } = await loadBackground({
+      storage: { settings: OSLO, schedule: stored(), nextPrayer: { name: 'Isha', time: '12:12 AM', ts: ISHA }, paused: { active: false } },
+      fetchRoutes: [m7, live()],
+    });
+    expect(await h.sendRuntimeMessage({ type: 'REFRESH' })).toEqual({ ok: true });
+    expect(aladhanCalls(fetch)).toEqual([expect.stringContaining('/timingsByCity/21-06-2026?')]);
+    expect(h.store.schedule).toEqual(stored(Date.now()));
+    expect(h.alarms.get(ALARM_PRAYER).when).toBe(ISHA);
+    // Method 7's Isha (23:56) has passed: the night's Isha keeps its time, as any
+    // prayer a re-read would move across now.
+    expect(await h.sendRuntimeMessage({ type: 'SAVE_SETTINGS', settings: { method: 7 } })).toEqual({ ok: true });
+    expect(aladhanCalls(fetch)[1]).toContain('/timingsByCity/21-06-2026?city=Oslo&country=Norway&method=7');
+    expect(h.store.schedule.prayers.find((p) => p.name === 'Maghrib').ts).toBe(oslo('23:07'));
+    expect(ishaOf(h.store.schedule)).toEqual(ishaOf(OSLO_STORED_0621));
+    expect(h.store.nextPrayer).toEqual({ name: 'Isha', time: '12:12 AM', ts: ISHA });
+    expect(h.alarms.get(ALARM_PRAYER).when).toBe(ISHA);
+  });
+
+  it('an update replaces an Isha an earlier version stored before the Fajr of its day, so it still comes tonight', async () => {
+    jest.setSystemTime(oslo('23:00'));
+    // What 2.1.4 stored: Isha at 00:12 on the 21st, and nextPrayer that Isha a day later.
+    const early = { ...stored(), prayers: stored().prayers.map((p) => (p.name === 'Isha' ? { ...p, ts: oslo('00:12') } : p)) };
+    const { h } = await loadBackground({
+      storage: { settings: OSLO, schedule: early, nextPrayer: { name: 'Isha', time: '12:12 AM', ts: ISHA }, paused: { active: false }, installedAt: 1, onboardingCompleted: true },
+      fetchRoutes: [live()],
+    });
+    await h.fireInstalled({ reason: 'update', previousVersion: '2.1.4' });
+    await flush();
+    expect(h.store.schedule).toEqual(stored(Date.now()));
+    expect(h.store.nextPrayer).toEqual({ name: 'Isha', time: '12:12 AM', ts: ISHA });
+    expect(h.alarms.get(ALARM_PRAYER).when).toBe(ISHA);
+  });
+
+  it.each([
+    ['+3 moves it to 00:15 on its night', '00:12', 3, { time: '12:15 AM', ts: oslo('00:15', '2026-06-22'), adjustMin: 3 }],
+    ['-5 moves 00:03 back to midnight at most, not across it', '00:03', -5, { time: '12:00 AM', ts: oslo('00:00', '2026-06-22'), adjustMin: -3 }],
+  ])('a minute adjustment of an Isha past midnight: %s', async (_label, hm, min, isha) => {
+    const day = { ...OSLO_ISO['21-06-2026'], Isha: `2026-06-21T${hm}:00+02:00` };
+    const { h } = await loadBackground({ storage: { settings: { ...OSLO, adjustMinutes: { Isha: min } } }, fetchRoutes: [live({ ...OSLO_ISO, '21-06-2026': day })] });
+    await h.fireAlarm(ALARM_TICK);
+    await flush();
+    expect(ishaOf(h.store.schedule)).toEqual({ name: 'Isha', offsetMin: 120, ...isha });
+  });
+});
+
 describe('per-prayer minute adjustments (±5, Settings)', () => {
   // Aladhan's answer for Casablanca on 2026-10-10 (+00:00), at 06:00Z.
   const NOW = Date.parse('2026-10-10T06:00:00Z');
@@ -2627,8 +2853,8 @@ describe('when Aladhan cannot look the place up by name', () => {
     expect(await h.sendRuntimeMessage({ type: 'REFRESH' })).toEqual({ ok: true });
     const [first, second] = aladhanCalls(fetch);
     expect(aladhanCalls(fetch)).toHaveLength(2);
-    expect(first).toContain('/v1/timingsByCity/16-10-2026?city=Cairo&country=Egypt&method=5&school=0&state=Cairo%20Governorate&iso8601=true');
-    expect(second).toBe('https://api.aladhan.com/v1/timings/16-10-2026?latitude=30.06263&longitude=31.24967&method=5&school=0&iso8601=true');
+    expect(first).toContain('/v1/timingsByCity/16-10-2026?city=Cairo&country=Egypt&method=5&school=0&midnightMode=1&state=Cairo%20Governorate&iso8601=true');
+    expect(second).toBe('https://api.aladhan.com/v1/timings/16-10-2026?latitude=30.06263&longitude=31.24967&method=5&school=0&midnightMode=1&iso8601=true');
     expect(h.store.schedule).toMatchObject({ date: '2026-10-16', tz: 'Africa/Cairo' });
     expect(h.store.schedule.prayers.find((p) => p.name === 'Fajr')).toMatchObject({ time: '05:31 AM', ts: Date.parse('2026-10-16T02:31:00Z'), offsetMin: 180 });
     expect(h.store.nextPrayer).toMatchObject({ name: 'Dhuhr' });
@@ -2958,5 +3184,96 @@ describe('until the user chooses a place (locationConfirmed)', () => {
       expect(h.store.locationConfirmed).toBe(true);
       expect(h.alarms.has(ALARM_PRAYER)).toBe(true);
     });
+  });
+});
+
+// Islamic midnight: halfway between sunset and Fajr (Aladhan's midnightMode=1),
+// where Isha's time ends for Ibn Baz. Shown like Sunrise: it arms nothing, and
+// never costs the day its prayers.
+describe('Islamic midnight (the end of Isha\'s time)', () => {
+  const NOW = Date.parse('2026-12-19T09:00:00Z'); // 12:00 in Istanbul
+  const IST = { ...DEFAULTS, city: 'Istanbul', state: '', country: 'Turkey', method: 13, school: 1 };
+  // Aladhan's live answer for Istanbul on 2026-12-19 (method 13, school 1,
+  // midnightMode=1): Midnight is 00:11 the next morning, 50 minutes before the
+  // sunset-to-sunrise midpoint (01:01) it gives without midnightMode.
+  const IST_TIMES = { Fajr: '06:45', Sunrise: '08:17', Dhuhr: '13:06', Asr: '16:01', Sunset: '17:45', Maghrib: '17:45', Isha: '19:12', Midnight: '00:11' };
+  const at = (hm, day = '2026-12-19') => Date.parse(`${day}T${hm}:00+03:00`);
+  const IST_DAY = {
+    date: '2026-12-19',
+    tz: 'Europe/Istanbul',
+    prayers: PRAYER_ORDER.map((name) => ({ name, time: hhmmTo12h(IST_TIMES[name]), ts: at(IST_TIMES[name]), offsetMin: 180 })),
+    sunrise: { time: '08:17 AM', ts: at('08:17'), offsetMin: 180 },
+    fetchedAt: NOW - 3600e3,
+  };
+  const aladhanCalls = (fetch) => fetch.calls.filter((u) => u.includes('api.aladhan.com'));
+  const answer = (timings = {}, extra = {}) => [
+    'api.aladhan.com',
+    (url) => aladhanPayload({ timings: { ...IST_TIMES, ...timings }, meta: { timezone: 'Europe/Istanbul' }, data: requestedDay(url), isoOffset: '+03:00', ...extra }),
+  ];
+  async function refresh(route, settings = IST) {
+    const loaded = await loadBackground({ storage: { settings, schedule: IST_DAY }, fetchRoutes: [route] });
+    expect(await loaded.h.sendRuntimeMessage({ type: 'REFRESH' })).toEqual({ ok: true });
+    return loaded;
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers({
+      now: NOW,
+      doNotFake: ['Intl', 'nextTick', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'queueMicrotask', 'hrtime', 'performance'],
+    });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('asks Aladhan for the midnight between sunset and Fajr (midnightMode=1)', async () => {
+    const { fetch } = await refresh(answer());
+    expect(aladhanCalls(fetch)).toEqual([
+      'https://api.aladhan.com/v1/timingsByCity/19-12-2026?city=Istanbul&country=Turkey&method=13&school=1&midnightMode=1&iso8601=true',
+    ]);
+  });
+
+  it.each([
+    ['dated the next day, as Aladhan writes it', '2026-12-20T00:11:00+03:00'],
+    ['dated the requested day', '00:11'], // the mock dates a plain time on the day asked for
+  ])('keeps a Midnight past 00:00 on the night after the day (%s)', async (_label, midnight) => {
+    const { h } = await refresh(answer({ Midnight: midnight }));
+    expect(h.store.schedule.midnight).toEqual({ time: '12:11 AM', ts: at('00:11', '2026-12-20'), offsetMin: 180 });
+  });
+
+  it('keeps a Midnight before 00:00 on the day itself', async () => {
+    const { h } = await refresh(answer({ Midnight: '23:26' }));
+    expect(h.store.schedule.midnight).toEqual({ time: '11:26 PM', ts: at('23:26'), offsetMin: 180 });
+  });
+
+  it('reads Midnight from an answer without offsets too', async () => {
+    const { h } = await refresh(answer({}, { plain: true }));
+    expect(h.store.schedule.midnight).toEqual({ time: '12:11 AM', ts: at('00:11', '2026-12-20') });
+  });
+
+  it('is not moved by the prayer-time adjustments', async () => {
+    const { h } = await refresh(answer(), { ...IST, adjustMinutes: { Fajr: -5, Dhuhr: 0, Asr: 0, Maghrib: 5, Isha: 5 } });
+    expect(h.store.schedule.prayers.find((p) => p.name === 'Isha')).toMatchObject({ time: '07:17 PM', adjustMin: 5 });
+    expect(h.store.schedule.midnight).toEqual({ time: '12:11 AM', ts: at('00:11', '2026-12-20'), offsetMin: 180 });
+  });
+
+  it.each([
+    ['unreadable', '--:--'],
+    ['an iso8601 time without its offset', '2026-12-20T00:11:00'],
+    ['a plain time beside iso8601 ones', '00:11 (+03)'],
+    ['missing', undefined],
+  ])('leaves out a Midnight that is %s, and still stores the day', async (_label, midnight) => {
+    const { h } = await refresh(answer({ Midnight: midnight, Asr: '16:02' }));
+    expect(h.store.schedule.midnight).toBeNull();
+    expect(h.store.schedule.prayers.find((p) => p.name === 'Asr').time).toBe('04:02 PM');
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('arms nothing at Midnight: after Isha the next alarm is Fajr', async () => {
+    jest.setSystemTime(at('21:00'));
+    const { h } = await refresh(answer());
+    expect(h.store.schedule.midnight.ts).toBe(at('00:11', '2026-12-20'));
+    expect(h.store.nextPrayer).toEqual({ name: 'Fajr', time: '06:45 AM', ts: at('06:45', '2026-12-20') });
+    expect(h.alarms.get(ALARM_PRAYER).when).toBe(at('06:45', '2026-12-20'));
   });
 });
