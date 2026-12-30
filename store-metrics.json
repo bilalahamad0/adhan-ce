@@ -1,5 +1,5 @@
 {
-  "fetchedAt": "2026-12-30T00:30:42.791Z",
+  "fetchedAt": "2026-12-30T10:17:56.945Z",
   "manifestVersion": "2.1.6",
   "summary": {
     "totalPublicActiveUsers": 40,
@@ -61,11 +61,11 @@
         "activeInstallCount": 16,
         "rating": 5,
         "ratingCount": 1,
-        "version": "2.1.5",
-        "lastUpdated": "2026-12-23T17:47:13.781Z",
+        "version": "2.1.6",
+        "lastUpdated": "2026-12-30T00:24:52.302Z",
         "crxId": "kapmpaofgphfbkpkmhhiooafplhckblg",
         "developer": "Bilal Ahamad",
-        "storeUrl": "https://microsoftedge.microsoft.com/addons/detail/adhan-caster-muslim-pray/kapmpaofgphfbkpkmhhiooafplhckblg",
+        "storeUrl": "https://microsoftedge.microsoft.com/addons/detail/adhan-focus-muslim-praye/kapmpaofgphfbkpkmhhiooafplhckblg",
         "apiUrl": "https://microsoftedge.microsoft.com/addons/getproductdetailsbycrxid/kapmpaofgphfbkpkmhhiooafplhckblg",
         "measurementType": "Active Install Count (from Microsoft Edge catalog)"
       },
