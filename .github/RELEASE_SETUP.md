@@ -234,9 +234,12 @@ lints the XPI and uploads it as an artifact — no release, no AMO submission.
 
 ## Automating Edge submission (Microsoft Edge Add-ons)
 
-> **Status: not configured.** Until the three secrets below are set, a `edge-v*`
-> tag still builds the ZIP and attaches it to a draft GitHub Release — the submit
-> step just no-ops, and you upload by hand at Partner Center.
+> **Status: configured.** `EDGE_PRODUCT_ID`, `EDGE_CLIENT_ID`, and
+> `EDGE_API_KEY` are set on this repo, so an `edge-v*` tag uploads and submits
+> to Edge Add-ons on its own. Partner Center API keys expire periodically: if `submit-edge.mjs` fails with `HTTP 401`, renew the key under
+> **Partner Center → Edge → Publish API** and update `EDGE_API_KEY` in GitHub
+> secrets. Were any of the three secrets unset, the submit step would no-op
+> instead and leave the ZIP on the draft GitHub Release for manual upload.
 
 The [`Release (Edge)` workflow](workflows/release-edge.yml) fires on an
 `edge-v*.*.*` tag: it builds the ZIP (`scripts/pack-edge.mjs`), attaches it to a
@@ -297,12 +300,13 @@ npm run submit:edge                                                  # upload + 
 - **They do not bump versions.** Version bumps still happen in a PR before
   the tag is pushed. The workflows only verify that the tag matches the
   manifest/package/lock version and fail fast if they disagree.
-- **Store submission is live for Chrome and Firefox.** The CWS OAuth secrets and
-  the `AMO_JWT_*` secrets are configured, so a `chrome-v*` or `firefox-v*` tag
-  uploads to the live store and submits it for review. Tag deliberately. Edge is
-  the exception: its `EDGE_*` secrets are not set yet, so an `edge-v*` tag builds
-  and releases but does not submit. Were any of those secrets removed, the
-  workflow falls back to leaving the signed CRX / built XPI / ZIP on the GitHub
-  Release for a manual upload.
+- **Store submission is live for Chrome, Firefox, and Edge.** The CWS OAuth
+  secrets, `AMO_JWT_*` secrets, and `EDGE_*` secrets are configured, so a
+  `chrome-v*`, `firefox-v*`, or `edge-v*` tag uploads to the live store and
+  submits it for review. Tag deliberately. Were any of those secrets removed (or
+  the Edge API key expired), the workflow falls back to leaving the signed CRX /
+  built XPI / ZIP on the GitHub Release for a manual upload. Opera (`opera-v*`)
+  has no upload API and always produces a ZIP on the GitHub Release for manual
+  upload in the Opera Developer Portal.
 - **A bare `v*` tag does nothing** except fail the
   [tag guard](workflows/release-tag-guard.yml). Use `chrome-v*` or `firefox-v*`.
