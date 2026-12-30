@@ -52,7 +52,7 @@ export const FIREFOX_ANDROID_STORE_URL = `https://addons.mozilla.org/en-US/andro
 
 export const EDGE_CRX_ID = 'kapmpaofgphfbkpkmhhiooafplhckblg';
 export const EDGE_API_URL = `https://microsoftedge.microsoft.com/addons/getproductdetailsbycrxid/${EDGE_CRX_ID}`;
-export const EDGE_STORE_URL = `https://microsoftedge.microsoft.com/addons/detail/adhan-caster-muslim-pray/${EDGE_CRX_ID}`;
+export const EDGE_STORE_URL = `https://microsoftedge.microsoft.com/addons/detail/adhan-focus-muslim-praye/${EDGE_CRX_ID}`;
 
 export const OPERA_PACKAGE_ID = process.env.OPERA_PACKAGE_ID || '306857';
 export const OPERA_ADDON_ID = process.env.OPERA_ADDON_ID || 'ihapdbcdjejganglngampmdkeehonimn';

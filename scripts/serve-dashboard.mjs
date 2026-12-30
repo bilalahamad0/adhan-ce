@@ -357,7 +357,7 @@ function getDashboardHtml() {
           </div>
 
           <div class="pt-3 border-t border-[var(--border,rgba(255,255,255,0.08))] flex flex-col gap-2">
-            <a href="https://microsoftedge.microsoft.com/addons/detail/adhan-caster-muslim-pray/kapmpaofgphfbkpkmhhiooafplhckblg" target="_blank" class="w-full text-center px-3 py-2 text-xs font-semibold rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 transition flex items-center justify-center gap-1.5">
+            <a href="https://microsoftedge.microsoft.com/addons/detail/adhan-focus-muslim-praye/kapmpaofgphfbkpkmhhiooafplhckblg" target="_blank" class="w-full text-center px-3 py-2 text-xs font-semibold rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 transition flex items-center justify-center gap-1.5">
               <span>View Edge Add-ons Listing</span>
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
             </a>
