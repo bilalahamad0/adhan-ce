@@ -1,10 +1,10 @@
 {
-  "fetchedAt": "2026-10-18T01:12:04.180Z",
-  "manifestVersion": "2.1.4",
+  "fetchedAt": "2026-12-30T00:30:42.791Z",
+  "manifestVersion": "2.1.6",
   "summary": {
-    "totalPublicActiveUsers": 24,
-    "totalDevActiveUsers": 20,
-    "activeUsersRange": "20 - 24",
+    "totalPublicActiveUsers": 40,
+    "totalDevActiveUsers": 37,
+    "activeUsersRange": "37 - 40",
     "totalPlatforms": 4
   },
   "platforms": {
@@ -12,11 +12,11 @@
       "platform": "Google Chrome",
       "publicListing": {
         "status": "active",
-        "publicUsers": 18,
+        "publicUsers": 17,
         "rating": 0,
         "ratingCount": 0,
         "ratingText": "No ratings",
-        "version": "2.1.4",
+        "version": "2.1.6",
         "storeUrl": "https://chromewebstore.google.com/detail/adhan-focus-muslim-prayer/jfjknglldcdminelckmmfdbnlikiogia",
         "measurementType": "Weekly Active Users (WAU, bucketed public tier)"
       },
@@ -32,13 +32,13 @@
       "platform": "Mozilla Firefox",
       "metrics": {
         "status": "active",
-        "name": "Adhan Caster: Prayer Times",
-        "averageDailyUsers": 1,
-        "weeklyDownloads": 0,
+        "name": "Adhan Focus: Muslim Prayer Times & Auto-Pause",
+        "averageDailyUsers": 7,
+        "weeklyDownloads": 4,
         "rating": 0,
         "ratingCount": 0,
-        "version": "2.1.4",
-        "lastUpdated": "2026-10-16T22:11:38Z",
+        "version": "2.1.6",
+        "lastUpdated": "2026-12-23T20:41:34Z",
         "slug": "adhan-caster-prayer-times",
         "guid": "adhan-caster@bilalahamad.com",
         "storeUrl": "https://addons.mozilla.org/en-US/firefox/addon/adhan-caster-prayer-times/",
@@ -58,11 +58,11 @@
       "metrics": {
         "status": "active",
         "name": "Adhan Focus: Muslim Prayer Times & Auto-Pause",
-        "activeInstallCount": 5,
+        "activeInstallCount": 16,
         "rating": 5,
         "ratingCount": 1,
-        "version": "2.1.4",
-        "lastUpdated": "2026-10-16T22:10:41.002Z",
+        "version": "2.1.5",
+        "lastUpdated": "2026-12-23T17:47:13.781Z",
         "crxId": "kapmpaofgphfbkpkmhhiooafplhckblg",
         "developer": "Bilal Ahamad",
         "storeUrl": "https://microsoftedge.microsoft.com/addons/detail/adhan-caster-muslim-pray/kapmpaofgphfbkpkmhhiooafplhckblg",
@@ -74,14 +74,14 @@
     "opera": {
       "platform": "Opera Add-ons",
       "metrics": {
-        "status": "active",
+        "status": "in_moderation",
         "packageId": "306857",
         "addonId": "ihapdbcdjejganglngampmdkeehonimn",
         "slug": "adhan-focus-muslim-prayer-times-auto-pause",
-        "packageFile": "adhan-focus-2.1.4-opera.zip",
-        "isBuilt": true,
+        "packageFile": "adhan-focus-2.1.6-opera.zip",
+        "isBuilt": false,
         "isSubmitted": true,
-        "version": "2.1.4",
+        "version": "2.1.6",
         "publicUsers": 0,
         "devUsers": 0,
         "rating": 0,
@@ -89,8 +89,8 @@
         "developerPortalUrl": "https://addons.opera.com/developer/package/306857/?tab=general",
         "statsUrl": "https://addons.opera.com/developer/package/306857/?tab=stats",
         "versionsUrl": "https://addons.opera.com/developer/package/306857/?tab=versions",
-        "measurementType": "Opera Add-ons Public Catalog & Installs",
-        "note": "Live on Opera Add-ons"
+        "measurementType": "Opera Developer Portal Stats (Package 306857)",
+        "note": "Submitted & In Moderation (Package 306857). Track stats at: https://addons.opera.com/developer/package/306857/?tab=stats"
       },
       "notes": "Chromium MV3 package built via npm run pack:opera. Ready for moderation upload via https://addons.opera.com/developer/."
     }
@@ -114,10 +114,10 @@
       "edge": "Microsoft Edge Add-on Catalog & Partner Center Telemetry"
     },
     "engineeringMetrics": {
-      "tokens": 103522508,
-      "linesOfCode": 19949,
-      "tests": 441,
-      "testSuites": 18,
+      "tokens": 698890653,
+      "linesOfCode": 25016,
+      "tests": 713,
+      "testSuites": 21,
       "aiContribution": "95%"
     }
   }
